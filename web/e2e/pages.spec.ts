@@ -1375,6 +1375,23 @@ test.describe("painel", () => {
     await expect.poll(() => attempts, { timeout: 8000 }).toBeGreaterThan(1)
   })
 
+  test("should reconnect a stream that went silent", async ({ page }) => {
+    await mockApi(page)
+    // mockApi freezes Date.now; the watchdog needs time to pass.
+    await page.clock.install({ time: NOW })
+    let attempts = 0
+    // A connection the phone lost without telling anyone: it never answers and never fails.
+    await page.route("**/api/events", () => {
+      attempts++
+    })
+    await page.goto("/")
+    await expect.poll(() => attempts).toBe(1)
+    await page.clock.fastForward(30_000)
+    expect(attempts).toBe(1)
+    await page.clock.fastForward(20_000)
+    await expect.poll(() => attempts).toBe(2)
+  })
+
   test("should update to the new version after confirming", async ({ page }) => {
     await mockApi(page, { version: versions.nova })
     const updates: string[] = []

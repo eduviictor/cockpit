@@ -261,6 +261,23 @@ class TestEvents:
 
         assert response.headers["cache-control"] == "no-cache, no-transform"
 
+    def test_should_ping_the_page_while_idle(
+        self, sut: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("cockpit.server.app._KEEPALIVE_SECONDS", 0.01)
+        app: FastAPI = sut.app  # type: ignore[assignment]
+        route = next(r for r in app.routes if isinstance(r, APIRoute) and r.path == "/api/events")
+
+        async def first_chunk() -> object:
+            response = await route.endpoint()
+            stream = response.body_iterator
+            try:
+                return await anext(stream)
+            finally:
+                await stream.aclose()
+
+        assert asyncio.run(first_chunk()) == "event: ping\ndata: {}\n\n"
+
 
 class TestNoDocs:
     @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])

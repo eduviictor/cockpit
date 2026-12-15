@@ -34,6 +34,9 @@ function upsert(sessions: Session[], session: Session) {
   return [session, ...rest].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
 }
 
+// Two missed pings (the API sends one every 15 s) and a margin.
+const STALE_STREAM_MS = 40_000
+
 export function useSessions() {
   const [state, setState] = useState<State>({ status: "loading" })
 
@@ -60,12 +63,17 @@ export function useSessions() {
     let events: EventSource | undefined
     let connected = false
     let retry: ReturnType<typeof setTimeout> | undefined
+    let heardAt = Date.now()
+    const heard = () => (heardAt = Date.now())
     const connect = () => {
       clearTimeout(retry)
       events?.close()
+      heard()
       events = new EventSource("/api/events")
+      events.addEventListener("ping", heard)
       // After a gap (deploy, phone asleep) reload what changed meanwhile.
       events.onopen = () => {
+        heard()
         if (connected) {
           fetchSessions()
           for (const listener of resyncListeners) listener()
@@ -73,6 +81,7 @@ export function useSessions() {
         connected = true
       }
       events.onmessage = (message: MessageEvent<string>) => {
+        heard()
         const event = JSON.parse(message.data) as SessionEvent
         apply(event.session)
         if (event.entry) for (const listener of entryListeners) listener(event.session.id, event.entry)
@@ -86,9 +95,14 @@ export function useSessions() {
     const onVisible = () => {
       if (document.visibilityState === "visible") connect()
     }
+    // iOS can also kill the connection while the page stays open, with no error: the API pings every 15 s.
+    const watchdog = setInterval(() => {
+      if (Date.now() - heardAt > STALE_STREAM_MS) connect()
+    }, 5000)
     connect()
     document.addEventListener("visibilitychange", onVisible)
     return () => {
+      clearInterval(watchdog)
       clearTimeout(retry)
       events?.close()
       document.removeEventListener("visibilitychange", onVisible)
