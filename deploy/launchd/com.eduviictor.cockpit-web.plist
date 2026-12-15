@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.eduviictor.cockpit-web</string>
+  <key>WorkingDirectory</key>
+  <string>@LIVE@/current/web</string>
+  <!-- npm does not pass SIGTERM on to next: run next itself so a restart takes seconds. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>@LIVE@/current/web/node_modules/.bin/next</string>
+    <string>start</string>
+    <string>--hostname</string>
+    <string>127.0.0.1</string>
+    <string>--port</string>
+    <string>3000</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@PATH@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>2</integer>
+  <key>ExitTimeOut</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@HOME@/Library/Logs/cockpit/web.log</string>
+  <key>StandardErrorPath</key>
+  <string>@HOME@/Library/Logs/cockpit/web.log</string>
+</dict>
+</plist>

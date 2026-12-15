@@ -1,0 +1,21 @@
+[Unit]
+Description=cockpit API
+After=network-online.target cockpit-host.service
+Wants=cockpit-host.service
+
+[Service]
+# Runs the deployed release, never the development checkout (see scripts/deploy.sh).
+WorkingDirectory=@LIVE@/current/api
+Environment=PATH=@PATH@
+Environment=COCKPIT_REMOTE_PORT=10000
+# Sessions run in the host, so restarting the API does not end them.
+Environment=COCKPIT_HOST_SOCKET=%t/cockpit-host.sock
+Environment=COCKPIT_REPO=@ROOT@
+Environment=COCKPIT_DEPLOY=@LIVE@/current/scripts/deploy.sh
+ExecStart=@LIVE@/current/api/.venv/bin/python -m cockpit.server.main
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

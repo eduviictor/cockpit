@@ -1,0 +1,108 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+
+import { api, type ChatEntry, type Session, type SessionEvent } from "@/lib/api"
+
+type State = { status: "loading" } | { status: "error" } | { status: "ready"; sessions: Session[] }
+
+type EntryListener = (sessionId: string, entry: ChatEntry) => void
+const entryListeners = new Set<EntryListener>()
+
+export function onEntry(listener: EntryListener) {
+  entryListeners.add(listener)
+  return () => {
+    entryListeners.delete(listener)
+  }
+}
+
+// Fired when the live stream comes back after a gap: whoever shows data loads it again.
+const resyncListeners = new Set<() => void>()
+
+export function onResync(listener: () => void) {
+  resyncListeners.add(listener)
+  return () => {
+    resyncListeners.delete(listener)
+  }
+}
+
+function upsert(sessions: Session[], session: Session) {
+  // A POST response can land after a newer SSE update for the same session.
+  const current = sessions.find((s) => s.id === session.id)
+  if (current && current.updated_at > session.updated_at) return sessions
+  const rest = sessions.filter((s) => s.id !== session.id)
+  return [session, ...rest].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+}
+
+export function useSessions() {
+  const [state, setState] = useState<State>({ status: "loading" })
+
+  const fetchSessions = useCallback(() => {
+    api
+      .sessions()
+      .then((sessions) => setState({ status: "ready", sessions }))
+      .catch(() => setState({ status: "error" }))
+  }, [])
+
+  const reload = useCallback(() => {
+    setState({ status: "loading" })
+    fetchSessions()
+  }, [fetchSessions])
+
+  const apply = useCallback((session: Session) => {
+    setState((current) =>
+      current.status === "ready" ? { status: "ready", sessions: upsert(current.sessions, session) } : current,
+    )
+  }, [])
+
+  useEffect(() => {
+    fetchSessions()
+    let events: EventSource | undefined
+    let connected = false
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const connect = () => {
+      clearTimeout(retry)
+      events?.close()
+      events = new EventSource("/api/events")
+      // After a gap (deploy, phone asleep) reload what changed meanwhile.
+      events.onopen = () => {
+        if (connected) {
+          fetchSessions()
+          for (const listener of resyncListeners) listener()
+        }
+        connected = true
+      }
+      events.onmessage = (message: MessageEvent<string>) => {
+        const event = JSON.parse(message.data) as SessionEvent
+        apply(event.session)
+        if (event.entry) for (const listener of entryListeners) listener(event.session.id, event.entry)
+      }
+      // The browser gives up for good after an error response (the API redeploying): retry by hand.
+      events.onerror = () => {
+        if (events?.readyState === EventSource.CLOSED) retry = setTimeout(connect, 3000)
+      }
+    }
+    // iOS drops the stream silently while the app is in the background.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") connect()
+    }
+    connect()
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      clearTimeout(retry)
+      events?.close()
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [fetchSessions, apply])
+
+  return { state, reload, apply }
+}
+
+export function useNow(intervalMs = 30_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(timer)
+  }, [intervalMs])
+  return now
+}

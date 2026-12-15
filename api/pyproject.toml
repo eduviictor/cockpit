@@ -1,0 +1,106 @@
+[project]
+name = "cockpit"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "claude-agent-sdk>=0.2.190",
+    "fastapi>=0.165.2",
+    "pydantic>=2.14.4",
+    "pywebpush>=2",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.16",
+    "pre-commit>=4.6",
+    "mypy>=2.4.0",
+    "import-linter>=2.15",
+    "pytest-cov>=7.1.0",
+    "bandit>=1.9.4",
+    "vulture>=2.16",
+    "xenon>=0.9.3",
+    "pip-audit>=2.10.1",
+    "mutmut>=3.8.0",
+    "hypothesis>=6.168.5",
+    "httpx>=0.29.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cockpit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_classes = ["Test*"]
+python_functions = ["test_should_*"]
+addopts = ["--strict-markers"]
+pythonpath = ["scripts", "tests"]
+
+[tool.coverage.run]
+source = ["src", "scripts"]
+branch = true
+
+[tool.coverage.report]
+skip_empty = true
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "scripts"]
+mypy_path = "scripts:tests"
+
+[tool.importlinter]
+root_package = "cockpit"
+
+# Exhaustive: a new adapter folder (cli/, storage/...) must be added to the top layer.
+[[tool.importlinter.contracts]]
+name = "Ports and adapters"
+type = "layers"
+containers = ["cockpit"]
+layers = ["(server)", "(agents) | (storage) | (push) | (usage) | (workspace) | (host)", "(app)", "(core)"]
+exhaustive = true
+
+[tool.mutmut]
+source_paths = ["src/"]
+also_copy = ["scripts/"]
+# the init tests need a git checkout of the template, which the mutants sandbox is not
+pytest_add_cli_args = ["--ignore=tests/test_init.py"]
+
+[tool.vulture]
+paths = ["src", "scripts"]
+min_confidence = 80
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
+# subprocess use is already gated by ruff S603/S607, where each call is reviewed with a noqa
+skips = ["B404", "B603"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+force-exclude = true
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "B", "S", "N", "T20", "ERA", "RUF", "I", "UP",
+    "ANN", "BLE", "DTZ", "SIM", "PT", "C4", "RET", "PTH", "LOG", "G",
+]
+ignore = [
+    "E501",
+    # typographic dashes and quotes are expected in Portuguese text
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**.py" = ["S101"]
+
+[[tool.mypy.overrides]]
+# Neither ships type hints.
+module = ["py_vapid", "pywebpush"]
+ignore_missing_imports = true

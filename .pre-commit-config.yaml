@@ -1,0 +1,37 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-toml
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=512]
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --project api ruff check --fix
+        language: system
+        files: ^api/
+        types_or: [python, pyi]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --project api ruff format
+        language: system
+        files: ^api/
+        types_or: [python, pyi, markdown]
+
+      # The full suite runs in CI or on demand (make test), not on every commit.
+      - id: types-and-architecture
+        name: mypy and import-linter
+        entry: sh -c 'cd api && uv run mypy && uv run lint-imports'
+        language: system
+        pass_filenames: false
+        files: ^api/
+        types_or: [python, pyi, toml]

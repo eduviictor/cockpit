@@ -1,0 +1,207 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Single source of color, type and shape. Components use the semantic names
+ * (bg-card, text-muted-foreground, bg-success/10...), never a palette color or a
+ * literal value; eslint blocks those. Rebranding a project = editing this file.
+ * Rules and rationale: DESIGN.md.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-work: var(--work);
+  --color-personal: var(--personal);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-body);
+  --font-mono: var(--font-code);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Approved design (dec 2026): cool slate neutrals; only amber (needs you) and red (crashed) carry status color. */
+:root {
+  --background: #f4f6f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #edf0f4;
+  --secondary-foreground: var(--foreground);
+  --muted: #edf0f4;
+  --muted-foreground: #5b6475;
+  --accent: #e8edf5;
+  --accent-foreground: var(--foreground);
+
+  --success: #15803d;
+  --warning: #f59e0b;
+  --warning-foreground: #92400e;
+  --destructive: #dc2626;
+
+  /* accounts */
+  --work: #7c3aed;
+  --personal: #0f766e;
+
+  --ink: #0f172a;
+  --ink-foreground: #f4f6f9;
+
+  --border: #e3e7ed;
+  --input: #d3dae4;
+  --ring: #2563eb;
+
+  --chart-1: #2563eb;
+  --chart-2: #7c3aed;
+  --chart-3: #0f766e;
+  --chart-4: #f59e0b;
+  --chart-5: #64748b;
+
+  --radius: 0.625rem;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #edf0f4;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  --background: #0b0e14;
+  --foreground: #e7eaf0;
+  --card: #141821;
+  --card-foreground: var(--foreground);
+  --popover: #1b202b;
+  --popover-foreground: var(--foreground);
+
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #1b202b;
+  --secondary-foreground: var(--foreground);
+  --muted: #1b202b;
+  --muted-foreground: #8f98aa;
+  --accent: #202634;
+  --accent-foreground: var(--foreground);
+
+  --success: #4ade80;
+  --warning: #f5a524;
+  --warning-foreground: #f5a524;
+  --destructive: #f87171;
+
+  --work: #a78bfa;
+  --personal: #2dd4bf;
+
+  --ink: #e7eaf0;
+  --ink-foreground: #0b0e14;
+
+  --border: #242a36;
+  --input: #2c3342;
+  --ring: #3b82f6;
+
+  --chart-1: #3b82f6;
+  --chart-2: #a78bfa;
+  --chart-3: #2dd4bf;
+  --chart-4: #f5a524;
+  --chart-5: #7e889b;
+
+  --sidebar: #10141c;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #1b202b;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: #202634;
+  --sidebar-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01";
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight text-balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* App feel on the phone: no double-tap zoom, no grey flash on tap, no page bounce. */
+html,
+body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* The whole screen rubber-banding gives away a web page; inner lists keep their own scroll. */
+  overscroll-behavior: none;
+}
+
+/* Unlayered on purpose: it must win over the small sizes of the shadcn base (h-7, size-8) on touch screens.
+   A control that draws its own larger hit area opts out with data-hit-area="own". */
+@media (pointer: coarse) {
+  :where(button, a[data-slot="button"], [data-slot="input"]):not([role="switch"], [data-hit-area="own"]) {
+    min-height: 2.75rem;
+  }
+  :where([data-size^="icon"], [data-slot="sidebar-trigger"]):not([data-hit-area="own"]) {
+    min-width: 2.75rem;
+  }
+}

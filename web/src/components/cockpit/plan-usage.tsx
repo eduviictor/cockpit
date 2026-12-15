@@ -1,0 +1,94 @@
+"use client"
+
+import { cn } from "cn"
+import { useEffect, useState } from "react"
+
+import { useNow } from "@/hooks/use-sessions"
+import { type Account, api, type PlanUsage } from "@/lib/api"
+import { formatReset } from "@/lib/format"
+
+import { AccountTag } from "./status"
+
+// The server asks claude.ai at most this often, so polling faster only repeats the same answer.
+const EVERY_MS = 5 * 60_000
+const windowLabel = { five_hour: "5 horas", seven_day: "Semana" } as const
+const accounts: Account[] = ["personal", "work"]
+
+export function PlanUsageStrip() {
+  const [usage, setUsage] = useState<PlanUsage[]>([])
+  const now = useNow()
+
+  useEffect(() => {
+    let alive = true
+    const load = () =>
+      api.usage().then(
+        (next) => alive && setUsage(next),
+        // The strip only hides; the board must not fail because claude.ai did not answer.
+        () => undefined,
+      )
+    load()
+    const timer = setInterval(load, EVERY_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [])
+
+  const shown = accounts.filter((account) => usage.some((u) => u.account === account))
+  if (shown.length === 0) return null
+  return (
+    <section
+      aria-label="Uso do plano"
+      className={cn("grid gap-px overflow-hidden rounded-lg border bg-border", shown.length > 1 && "sm:grid-cols-2")}
+    >
+      {shown.map((account) => (
+        <div key={account} className="space-y-3 bg-card p-4">
+          <AccountTag account={account} />
+          {usage
+            .filter((u) => u.account === account)
+            .map((u) => (
+              <Meter key={u.window} usage={u} now={now} />
+            ))}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function Meter({ usage, now }: { usage: PlanUsage; now: number }) {
+  const value = Math.min(100, Math.max(0, Math.round(usage.used_pct)))
+  const full = value >= 95
+  const high = value >= 80
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline gap-2 text-sm">
+        <span>{windowLabel[usage.window]}</span>
+        <span
+          className={cn(
+            "ml-auto font-medium tabular-nums",
+            full ? "text-destructive" : high && "text-warning-foreground",
+          )}
+        >
+          {value}%
+        </span>
+      </div>
+      <div
+        role="meter"
+        aria-label={`${windowLabel[usage.window]}: ${value}% usado`}
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full",
+            full ? "bg-destructive" : high ? "bg-warning" : "bg-muted-foreground/50",
+          )}
+          style={{ width: `${value}%` }}
+        />
+      </div>
+      {usage.resets_at && <p className="text-xs text-muted-foreground">Renova {formatReset(usage.resets_at, now)}</p>}
+    </div>
+  )
+}

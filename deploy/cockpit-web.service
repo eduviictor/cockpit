@@ -1,0 +1,15 @@
+[Unit]
+Description=cockpit web
+After=network-online.target
+
+[Service]
+WorkingDirectory=@LIVE@/current/web
+Environment=PATH=@PATH@
+# npm does not pass SIGTERM on to next: run next itself so a restart takes seconds, not the 90 s timeout.
+ExecStart=@LIVE@/current/web/node_modules/.bin/next start --hostname 127.0.0.1 --port 3000
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

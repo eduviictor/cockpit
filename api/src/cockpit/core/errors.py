@@ -1,0 +1,54 @@
+class CockpitError(Exception):
+    code = "error"
+
+
+class SessionNotFoundError(CockpitError):
+    code = "session_not_found"
+
+
+class InvalidFolderError(CockpitError):
+    code = "invalid_folder"
+
+
+class InvalidStateError(CockpitError):
+    code = "invalid_state"
+
+
+class StalePermissionError(CockpitError):
+    code = "stale_permission"
+
+
+class LiveInTerminalError(CockpitError):
+    code = "live_in_terminal"
+
+
+class DangerConfirmationRequiredError(CockpitError):
+    code = "danger_confirmation_required"
+
+
+class NotSupervisedError(CockpitError):
+    code = "not_supervised"
+
+
+class UnknownAccountError(CockpitError):
+    code = "unknown_account"
+
+
+class UpdateInProgressError(CockpitError):
+    code = "update_in_progress"
+
+
+class SettingUnavailableError(CockpitError):
+    code = "setting_unavailable"
+
+
+class NotARepoError(CockpitError):
+    code = "not_a_repo"
+
+
+class WorktreeUnavailableError(CockpitError):
+    code = "worktree_unavailable"
+
+
+class AttachmentsUnavailableError(CockpitError):
+    code = "attachments_unavailable"

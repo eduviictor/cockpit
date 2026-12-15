@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.eduviictor.cockpit-api</string>
+  <!-- Runs the deployed release, never the development checkout (see scripts/deploy.sh). -->
+  <key>WorkingDirectory</key>
+  <string>@LIVE@/current/api</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@LIVE@/current/api/.venv/bin/python</string>
+    <string>-m</string>
+    <string>cockpit.server.main</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@PATH@</string>
+    <key>COCKPIT_SERVICE</key>
+    <string>launchd</string>
+    <!-- Which account ~/.claude holds: personal, or work on a machine whose only login is work (ADR-0006). -->
+    <key>COCKPIT_DEFAULT_ACCOUNT</key>
+    <string>@DEFAULT_ACCOUNT@</string>
+    <key>COCKPIT_REMOTE_PORT</key>
+    <string>10000</string>
+    <!-- Sessions run in the host, so restarting the API does not end them. -->
+    <key>COCKPIT_HOST_SOCKET</key>
+    <string>@LIVE@/host.sock</string>
+    <key>COCKPIT_REPO</key>
+    <string>@ROOT@</string>
+    <key>COCKPIT_DEPLOY</key>
+    <string>@LIVE@/current/scripts/deploy.sh</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>2</integer>
+  <key>ExitTimeOut</key>
+  <integer>10</integer>
+  <!-- The deploy it starts restarts this job and must outlive it. -->
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>@HOME@/Library/Logs/cockpit/api.log</string>
+  <key>StandardErrorPath</key>
+  <string>@HOME@/Library/Logs/cockpit/api.log</string>
+</dict>
+</plist>

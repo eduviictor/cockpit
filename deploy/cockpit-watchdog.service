@@ -1,0 +1,7 @@
+[Unit]
+Description=cockpit watchdog: go back to the last good release if the cockpit stops answering
+
+[Service]
+Type=oneshot
+Environment=PATH=@PATH@
+ExecStart=@LIVE@/bin/watchdog.sh

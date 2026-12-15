@@ -1,0 +1,15 @@
+[Unit]
+Description=cockpit sessions host (keeps Claude Code sessions alive across API restarts)
+
+[Service]
+# A copy outside the releases, run with the system Python: it restarts only when its code changes.
+Environment=PATH=@PATH@
+Environment=COCKPIT_HOST_SOCKET=%t/cockpit-host.sock
+ExecStart=/usr/bin/python3 @LIVE@/bin/cockpit_host.py
+Restart=always
+RestartSec=2
+# Stopping it ends every session: the deploy only does so once none is running.
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target
