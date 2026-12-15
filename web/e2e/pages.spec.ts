@@ -1524,8 +1524,8 @@ test.describe("marca", () => {
     }
     await mockApi(page)
     await page.goto("/")
-    await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", "/icon-32.png")
-    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/apple-touch-icon.png")
+    await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", "/icon-32.png?v=2")
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/apple-touch-icon.png?v=2")
     await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2)
   })
 
