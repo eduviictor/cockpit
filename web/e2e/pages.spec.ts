@@ -210,7 +210,7 @@ test.describe("painel", () => {
     ]
     await mockApi(page, { conversation: folded })
     await page.goto("/sessoes/evals")
-    await expect(page.getByRole("button", { name: /ações/ })).toBeVisible()
+    await expect(page.getByRole("button", { name: /\d+ ações/ })).toBeVisible()
     await page.getByRole("button", { name: "Ver", exact: true }).click()
     await expect(page.getByRole("dialog", { name: "index.html" })).toBeVisible()
   })
@@ -1566,6 +1566,8 @@ test.describe("celular", () => {
     await page.getByLabel("Primeira mensagem").fill("Uma linha longa sobre o que a sessão deve fazer.\n".repeat(40))
     const box = await page.getByLabel("Primeira mensagem").boundingBox()
     expect(box?.height).toBeLessThanOrEqual(192)
+    // The bottom sheet slides in; measure where it rests, not mid-animation.
+    await page.getByRole("dialog").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     const dialog = await page.getByRole("dialog").boundingBox()
     expect((dialog?.y ?? 0) + (dialog?.height ?? 0)).toBeLessThanOrEqual(844)
     await page.getByRole("button", { name: "Criar sessão" }).scrollIntoViewIfNeeded()
