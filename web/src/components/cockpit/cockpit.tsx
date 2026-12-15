@@ -5,10 +5,10 @@ import { ChevronRightIcon, PlusIcon, SearchIcon, TerminalSquareIcon, XIcon } fro
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
+import { BrandMark } from "@/components/brand-mark"
 import { EmptyState, ErrorState } from "@/components/app/states"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useNow, useSessions } from "@/hooks/use-sessions"
 import { matchesSearch, type Session } from "@/lib/api"
@@ -16,16 +16,16 @@ import { matchesSearch, type Session } from "@/lib/api"
 import { AppShell } from "./app-shell"
 import { PlanUsageStrip } from "./plan-usage"
 import { SessionCard } from "./session-card"
-import { markStatus, needsYou } from "./status"
+import { markStatus, needsAttention } from "./status"
 import { TerminalColumn } from "./terminal-column"
 
 const ours = (s: Session) => s.origin !== "terminal"
-const columns = [
+export const columns = [
   {
     key: "waiting",
     title: "Esperando você",
     empty: "Nada esperando você.",
-    pick: (s: Session) => ours(s) && (needsYou(s) || s.status === "crashed"),
+    pick: needsAttention,
   },
   {
     key: "running",
@@ -227,9 +227,9 @@ export function Cockpit() {
     <AppShell sessions={sessions} onChange={apply} creating={creating} onCreatingChange={setCreating}>
       <div className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 sm:px-8">
         <header className="flex flex-wrap items-center gap-3">
-          <SidebarTrigger className="md:hidden" />
-          <h1 className="text-2xl font-semibold sm:text-3xl">Painel</h1>
-          <Button className="ml-auto" size="lg" onClick={() => setCreating(true)}>
+          <BrandMark className="w-full md:hidden" />
+          <h1 className="text-2xl font-semibold max-md:text-[34px] max-md:leading-tight sm:text-3xl">Painel</h1>
+          <Button className="ml-auto max-md:hidden" size="lg" onClick={() => setCreating(true)}>
             <PlusIcon />
             Nova sessão
           </Button>

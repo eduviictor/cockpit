@@ -43,6 +43,24 @@ async function openMore(page: Page) {
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
 }
 
+test.describe("telas da barra de abas", () => {
+  for (const [route, title] of [
+    ["/sessoes", "Sessões"],
+    ["/uso", "Uso"],
+    ["/ajustes", "Ajustes"],
+  ])
+    test(`should render ${route} without errors in both themes`, async ({ page }) => {
+      const errors = collectErrors(page)
+      await mockApi(page, { usage })
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.goto(route)
+        await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
+      }
+      expect(errors).toEqual([])
+    })
+})
+
 test.describe("painel", () => {
   test("should render without errors in both themes", async ({ page }) => {
     const errors = collectErrors(page)

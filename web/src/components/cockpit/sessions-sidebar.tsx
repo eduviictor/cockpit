@@ -27,10 +27,21 @@ import { accountLabel, folderName, matchesSearch, PLAN_TOOL, type Session } from
 import { shownHandoff, verdict, verdictText } from "./handoff"
 import { backgroundText, markStatus, needsYou, stalledFor, stalledText, StatusMark, Waited } from "./status"
 
-function groupByFolder(sessions: Session[]) {
+export function groupByFolder(sessions: Session[]) {
   const groups = new Map<string, Session[]>()
   for (const session of sessions) groups.set(session.cwd, [...(groups.get(session.cwd) ?? []), session])
   return [...groups.entries()]
+}
+
+export function activityText(session: Session, handoff: ReturnType<typeof shownHandoff>, stalled: number | null) {
+  if (handoff) return verdict(handoff)
+  if (session.pending) {
+    if (session.pending.tool === PLAN_TOOL) return "Plano pronto para aprovar"
+    return session.pending.questions.length ? `Pergunta: ${session.pending.summary}` : session.pending.summary
+  }
+  if (session.live_in_terminal) return "Aberta no terminal"
+  if (stalled !== null) return stalledText(stalled)
+  return backgroundText(session) ?? session.last_activity
 }
 
 type ItemProps = { now: number; activeId?: string; onOpen: (id: string) => void }
@@ -73,19 +84,7 @@ function SessionItem({ session, now, activeId, onOpen }: ItemProps & { session: 
               stalled !== null && "font-medium text-warning-foreground",
             )}
           >
-            {handoff
-              ? verdict(handoff)
-              : session.pending
-                ? session.pending.tool === PLAN_TOOL
-                  ? "Plano pronto para aprovar"
-                  : session.pending.questions.length
-                    ? `Pergunta: ${session.pending.summary}`
-                    : session.pending.summary
-                : session.live_in_terminal
-                  ? "Aberta no terminal"
-                  : stalled !== null
-                    ? stalledText(stalled)
-                    : (backgroundText(session) ?? session.last_activity)}
+            {activityText(session, handoff, stalled)}
           </span>
         </span>
         {waiting && session.waiting_since && <Waited since={session.waiting_since} now={now} />}
