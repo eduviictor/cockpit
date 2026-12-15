@@ -29,10 +29,7 @@ login do Claude Code.
 - **Celular:** notificação quando uma sessão precisa de você (Web Push) e
   acesso pela sua rede Tailscale.
 - **Várias contas:** sessões da conta pessoal (`~/.claude`) e de uma segunda
-  conta (`~/.claude-work`) lado a lado. Se o único login da máquina é o de
-  trabalho, em `~/.claude`, exporte `COCKPIT_DEFAULT_ACCOUNT=work` antes do
-  `make dev`; no macOS, rode `COCKPIT_DEFAULT_ACCOUNT=work make service` uma vez
-  e a escolha fica guardada.
+  conta (`~/.claude-work`) lado a lado.
 
 ## Antes de instalar: segurança
 
@@ -41,8 +38,8 @@ cockpit pode mandar o Claude executar comandos na sua máquina.**
 
 - A API e a web só escutam em `127.0.0.1`. A API recusa origem estranha e
   ataque de DNS rebinding.
-- **Não há login.** O acesso pelo celular depende da Tailscale: só aparelhos
-  da sua tailnet chegam nele.
+- **Não há login.** O acesso pelo celular depende da Tailscale: só entra
+  aparelho logado na mesma conta Tailscale do computador.
 - **Nunca exponha a porta fora da tailnet** (Tailscale Funnel, port forwarding,
   túnel público). Isso é dar um terminal da sua máquina para a internet.
 - As sessões seguem os seus `settings.json` do Claude Code: o que já é
@@ -50,37 +47,64 @@ cockpit pode mandar o Claude executar comandos na sua máquina.**
 
 ## Requisitos
 
-- Linux com systemd de usuário ou macOS com launchd, sem admin (o modo serviço;
-  o modo `make dev` roda em qualquer lugar com as ferramentas abaixo)
+- macOS ou Linux. Não precisa de admin.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) instalado e
   logado
 - Python 3.13+ com [uv](https://docs.astral.sh/uv/)
 - Node.js 24+
-- [Tailscale](https://tailscale.com/), só para usar no celular
+- [Tailscale](https://tailscale.com/) com o comando `tailscale` no terminal,
+  para usar no celular e para o `make service`
 - `git` e, para o estado do PR, o [GitHub CLI](https://cli.github.com/) logado
 
 O uso do plano (a barra de limite de 5 h e semanal) lê o token de login do
-Claude Code em `~/.claude/.credentials.json`, só para leitura, e consulta um
-endpoint que a Anthropic não documenta. Pode parar de funcionar sem aviso; o
-resto do painel não depende dele.
+Claude Code, só para leitura: no Linux em `~/.claude/.credentials.json`, no
+macOS no Keychain (o sistema pode pedir permissão; sem ela, a barra some). Ele
+consulta um endpoint que a Anthropic não documenta e pode parar de funcionar
+sem aviso; o resto do painel não depende dele.
 
 ## Começando
 
 ```bash
-git clone <este repositório> cockpit
+git clone https://github.com/eduviictor/cockpit.git
 cd cockpit
 make install    # dependências do Python e do front, e o pre-commit
-make dev        # API em 127.0.0.1:8787 + web em http://localhost:3000
+make dev        # sobe a API e a web
 ```
 
-Para deixar rodando como serviço (sobe com o computador, e o deploy não
-derruba as sessões abertas):
+Abra http://localhost:3000 e crie uma sessão escolhendo a pasta do projeto.
+
+**Só tem o login de trabalho?** O cockpit chama a conta de `~/.claude` de
+pessoal. Se a sua é de trabalho, rode `COCKPIT_DEFAULT_ACCOUNT=work make dev`.
+No macOS, `COCKPIT_DEFAULT_ACCOUNT=work make service` uma vez guarda a escolha
+no serviço.
+
+### Deixar rodando o tempo todo
 
 ```bash
-make service    # instala os serviços (systemd ou launchd) e publica na tailnet, porta 10000
-make deploy     # publica a origin/main; volta sozinho para a versão anterior se não responder
-make unservice  # desfaz tudo
+make service    # instala como serviço do sistema e publica na tailnet, porta 10000
+make deploy     # atualiza para a última versão da main do GitHub
+make unservice  # desinstala
 ```
+
+O serviço sobe com o computador, e atualizar não derruba as sessões abertas. Se
+a versão nova não responder, ele volta sozinho para a anterior. O `make dev` e o
+serviço usam as mesmas portas (3000 e 8787): rode um ou outro.
+
+### No celular
+
+1. Instale a Tailscale no celular e entre com a mesma conta do computador.
+2. Abra o endereço que o `make service` mostra no fim
+   (`https://<seu-computador>.<tailnet>.ts.net:10000`).
+3. Para receber avisos no iPhone, adicione à Tela de Início (Compartilhar,
+   Adicionar à Tela de Início), abra por lá e ligue **Notificações** no menu.
+
+O computador precisa estar acordado: notebook com a tampa fechada some do
+celular.
+
+### Se algo não funcionar
+
+Os logs do serviço ficam em `~/Library/Logs/cockpit/` no macOS e em
+`journalctl --user -u cockpit-api -u cockpit-web -u cockpit-host` no Linux.
 
 ## Como funciona
 
