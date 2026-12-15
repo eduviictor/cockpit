@@ -9,6 +9,14 @@ export default function manifest(): MetadataRoute.Manifest {
     description: brand.tagline,
     start_url: "/",
     display: "standalone",
-    icons: [{ src: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    // Same as the dark --background: the app opens on it, with no white flash.
+    background_color: "#0b0e14", // eslint-disable-line no-restricted-syntax
+    theme_color: "#0b0e14", // eslint-disable-line no-restricted-syntax
+    icons: [
+      { src: "/icon/192", sizes: "192x192", type: "image/png" },
+      { src: "/icon/512", sizes: "512x512", type: "image/png" },
+      { src: "/icon/maskable", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/apple-icon", sizes: "180x180", type: "image/png" },
+    ],
   }
 }

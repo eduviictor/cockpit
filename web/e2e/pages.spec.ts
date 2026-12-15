@@ -1475,6 +1475,27 @@ test.describe("painel", () => {
   })
 })
 
+test.describe("marca", () => {
+  test("should serve the app icons the manifest lists", async ({ page, request }) => {
+    const manifest = await (await request.get("/manifest.webmanifest")).json()
+    expect(manifest.theme_color).toBe("#0b0e14")
+    expect(manifest.background_color).toBe("#0b0e14")
+    expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(
+      expect.arrayContaining(["192x192", "512x512", "180x180"]),
+    )
+    expect(manifest.icons.some((icon: { purpose?: string }) => icon.purpose === "maskable")).toBe(true)
+    for (const icon of manifest.icons) {
+      const response = await request.get(icon.src)
+      expect(response.status(), icon.src).toBe(200)
+      expect(response.headers()["content-type"]).toBe("image/png")
+    }
+    await mockApi(page)
+    await page.goto("/")
+    await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /\/icon\//)
+    await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2)
+  })
+})
+
 test.describe("celular", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 

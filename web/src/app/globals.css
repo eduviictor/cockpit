@@ -52,7 +52,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
 
   --font-sans: var(--font-body);
-  --font-heading: var(--font-body);
+  --font-heading: var(--font-display);
   --font-mono: var(--font-code);
 
   --radius-sm: calc(var(--radius) * 0.6);
@@ -64,7 +64,8 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Approved design (dec 2026): cool slate neutrals; only amber (needs you) and red (crashed) carry status color. */
+/* Approved design (dec 2026): cool slate neutrals, magenta as the active route (avionics); only amber (needs you)
+   and red (crashed) carry status color. */
 :root {
   --background: #f4f6f9;
   --foreground: #0f172a;
@@ -73,7 +74,7 @@
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
 
-  --primary: #2563eb;
+  --primary: #b0189e;
   --primary-foreground: #ffffff;
   --secondary: #edf0f4;
   --secondary-foreground: var(--foreground);
@@ -88,7 +89,7 @@
   --destructive: #dc2626;
 
   /* accounts */
-  --work: #7c3aed;
+  --work: #4f5fd6;
   --personal: #0f766e;
 
   --ink: #0f172a;
@@ -96,10 +97,10 @@
 
   --border: #e3e7ed;
   --input: #d3dae4;
-  --ring: #2563eb;
+  --ring: #b0189e;
 
-  --chart-1: #2563eb;
-  --chart-2: #7c3aed;
+  --chart-1: #b0189e;
+  --chart-2: #4f5fd6;
   --chart-3: #0f766e;
   --chart-4: #f59e0b;
   --chart-5: #64748b;
@@ -124,8 +125,8 @@
   --popover: #1b202b;
   --popover-foreground: var(--foreground);
 
-  --primary: #3b82f6;
-  --primary-foreground: #ffffff;
+  --primary: #f062d8;
+  --primary-foreground: #2a0624;
   --secondary: #1b202b;
   --secondary-foreground: var(--foreground);
   --muted: #1b202b;
@@ -138,7 +139,7 @@
   --warning-foreground: #f5a524;
   --destructive: #f87171;
 
-  --work: #a78bfa;
+  --work: #8f9cff;
   --personal: #2dd4bf;
 
   --ink: #e7eaf0;
@@ -146,10 +147,10 @@
 
   --border: #242a36;
   --input: #2c3342;
-  --ring: #3b82f6;
+  --ring: #f062d8;
 
-  --chart-1: #3b82f6;
-  --chart-2: #a78bfa;
+  --chart-1: #f062d8;
+  --chart-2: #8f9cff;
   --chart-3: #2dd4bf;
   --chart-4: #f5a524;
   --chart-5: #7e889b;
