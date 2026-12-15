@@ -16,6 +16,8 @@ const code = B612_Mono({ variable: "--font-code", subsets: ["latin"], weight: "4
 export const metadata: Metadata = {
   title: { default: brand.name, template: `%s | ${brand.name}` },
   description: brand.tagline,
+  // Static and opaque: iOS shows a letter instead of the dynamic or transparent icon.
+  icons: { icon: "/icon-32.png", apple: "/apple-touch-icon.png" },
   appleWebApp: { title: brand.name, statusBarStyle: "default" },
 }
 
