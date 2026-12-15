@@ -396,6 +396,8 @@ export async function mockApi(
       if (options.changes === "error") return route.fulfill({ status: 502, body: "" })
       return route.fulfill({ json: options.changes ?? changes })
     }
+    if (url.pathname.endsWith("/artifact"))
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: artifactPage })
     if (url.pathname.endsWith("/conversation")) {
       if (options.conversation === "hang") return
       return route.fulfill({ json: options.conversation ?? conversation })
@@ -556,6 +558,23 @@ export const fileRun = [
     tool: null,
     files: [{ name: "pedidos.csv", path: "/anexos/a/3/pedidos.csv" }],
   },
+]
+
+// A page the session wrote: the cockpit opens it in a sandboxed drawer.
+export const artifactPage =
+  "<!doctype html><body style='font-family:sans-serif;margin:0;padding:24px;background:#0a0d12;color:#e6edf3'>" +
+  "<h1>Prévia da identidade</h1><p>Marca, fontes e o celular mockado.</p></body>"
+export const artifactRun = [
+  { kind: "user", text: "Me mostra a prévia do visual", at: ago(5), tool: null },
+  {
+    kind: "tool_use",
+    text: "Escrevendo index.html",
+    at: ago(4),
+    tool: "Write",
+    detail: "Write /home/dev/cockpit/.previews/identidade/index.html",
+  },
+  { kind: "tool_result", text: "File created successfully", at: ago(4), tool: null },
+  { kind: "assistant", text: "A prévia está pronta: abra pelo botão Ver.", at: ago(3), tool: null },
 ]
 
 // A print the person attached, a screenshot a tool read, and a background task that ended.
