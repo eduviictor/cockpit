@@ -14,13 +14,17 @@ class ReadArtifact:
 
     def __call__(self, session_id: str, path: str) -> bytes:
         folder = Path(self._registry.get(session_id).cwd).resolve()
-        # resolve() follows symlinks, so a link inside the folder cannot point outside it.
-        file = (folder / path).resolve()
-        if (
-            not file.is_relative_to(folder)
-            or file.suffix.lower() != ".html"
-            or not file.is_file()
-            or file.stat().st_size > _LIMIT
-        ):
-            raise ArtifactNotFoundError(path)
-        return file.read_bytes()
+        try:
+            # resolve() follows symlinks, so a link inside the folder cannot point outside it.
+            file = (folder / path).resolve()
+            if (
+                not file.is_relative_to(folder)
+                or file.suffix.lower() != ".html"
+                or not file.is_file()
+                or file.stat().st_size > _LIMIT
+            ):
+                raise ArtifactNotFoundError(path)
+            return file.read_bytes()
+        # A null byte, a name too long or a file it may not read: none is a page to show.
+        except (OSError, ValueError) as error:
+            raise ArtifactNotFoundError(path) from error

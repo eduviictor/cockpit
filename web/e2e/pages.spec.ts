@@ -156,22 +156,29 @@ test.describe("painel", () => {
     await expect(page.getByText("src/webhooks/pagamento.py | 12")).toBeVisible()
   })
 
-  test("should open a page the session wrote in a sandboxed drawer", async ({ page }) => {
-    await mockApi(page, { conversation: artifactRun })
-    await page.goto("/sessoes/evals")
-    await expect(page.getByRole("button", { name: "Ver", exact: true })).toHaveCount(1)
-    await page.getByRole("button", { name: "Ver", exact: true }).click()
-    const drawer = page.getByRole("dialog", { name: "index.html" })
-    await expect(drawer).toBeVisible()
-    const frame = drawer.locator("iframe")
-    const src = "/api/sessions/evals/artifact?path=%2Fhome%2Fdev%2Fcockpit%2F.previews%2Fidentidade%2Findex.html"
-    await expect(frame).toHaveAttribute("src", src)
-    await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
-    await expect(page.frameLocator("iframe").getByRole("heading", { name: "Prévia da identidade" })).toBeVisible()
-    await expect(drawer.getByRole("link", { name: "Abrir em aba nova" })).toHaveAttribute("href", src)
-    await drawer.getByRole("button", { name: "Fechar" }).click()
-    await expect(drawer).toBeHidden()
-  })
+  for (const [width, drawerWidth] of [
+    [390, 390],
+    [1440, 1296],
+  ])
+    test(`should open a page the session wrote in a sandboxed drawer at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await mockApi(page, { conversation: artifactRun })
+      await page.goto("/sessoes/evals")
+      await expect(page.getByRole("button", { name: "Ver", exact: true })).toHaveCount(1)
+      await page.getByRole("button", { name: "Ver", exact: true }).click()
+      const drawer = page.getByRole("dialog", { name: "index.html" })
+      await expect(drawer).toBeVisible()
+      const frame = drawer.locator("iframe")
+      const src = "/api/sessions/evals/artifact?path=%2Fhome%2Fdev%2Fcockpit%2F.previews%2Fidentidade%2Findex.html"
+      await expect(frame).toHaveAttribute("src", src)
+      await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
+      await expect(page.frameLocator("iframe").getByRole("heading", { name: "Prévia da identidade" })).toBeVisible()
+      await expect(drawer.getByRole("link", { name: "Abrir em aba nova" })).toHaveAttribute("href", src)
+      // Full width on the phone, 90% on the PC: a page squeezed into a side panel is unreadable.
+      expect((await drawer.boundingBox())?.width).toBeCloseTo(drawerWidth, 0)
+      await drawer.getByRole("button", { name: "Fechar" }).click()
+      await expect(drawer).toBeHidden()
+    })
 
   test("should offer no viewer for a file that is not a page", async ({ page }) => {
     await mockApi(page, { conversation: actionRun })

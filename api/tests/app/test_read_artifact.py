@@ -83,6 +83,19 @@ class TestReadArtifact:
         with pytest.raises(ArtifactNotFoundError):
             sut("a", "big.html")
 
+    @pytest.mark.parametrize("path", ["a\x00.html", "a" * 300 + ".html"])
+    def test_should_refuse_a_path_the_disk_cannot_take(self, sut: ReadArtifact, path: str) -> None:
+        with pytest.raises(ArtifactNotFoundError):
+            sut("a", path)
+
+    def test_should_refuse_a_page_it_may_not_read(self, sut: ReadArtifact, folder: Path) -> None:
+        page = folder / "locked.html"
+        page.write_text("x")
+        page.chmod(0)
+
+        with pytest.raises(ArtifactNotFoundError):
+            sut("a", "locked.html")
+
     def test_should_refuse_an_unknown_session(self, sut: ReadArtifact) -> None:
         with pytest.raises(SessionNotFoundError):
             sut("nope", "preview/index.html")
