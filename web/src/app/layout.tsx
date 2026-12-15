@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import type { Metadata, Viewport } from "next"
 import { B612, B612_Mono, Inter } from "next/font/google"
 
@@ -13,12 +16,13 @@ const body = Inter({ variable: "--font-body", subsets: ["latin"] })
 const display = B612({ variable: "--font-display", subsets: ["latin"], weight: ["400", "700"] })
 const code = B612_Mono({ variable: "--font-code", subsets: ["latin"], weight: "400" })
 
+const appleIcon = `data:image/png;base64,${readFileSync(join(process.cwd(), "public/apple-touch-icon.png")).toString("base64")}`
+
 export const metadata: Metadata = {
   title: { default: brand.name, template: `%s | ${brand.name}` },
   description: brand.tagline,
-  // Static and opaque: iOS shows a letter instead of the dynamic or transparent icon.
-  // ?v= busts the iOS cache of an earlier failed fetch; bump it when the icon changes.
-  icons: { icon: "/icon-32.png?v=2", apple: { url: "/apple-touch-icon.png?v=2", sizes: "180x180" } },
+  // iOS 27 "Add to Home Screen" fetches the touch icon and still shows a letter; inlined, it works.
+  icons: { icon: "/icon-32.png?v=2", apple: { url: appleIcon, sizes: "180x180" } },
   appleWebApp: { title: brand.name, statusBarStyle: "default" },
 }
 
