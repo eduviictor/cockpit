@@ -77,6 +77,11 @@ class TestReadArtifact:
         with pytest.raises(ArtifactNotFoundError):
             sut("a", "dir.html")
 
+    def test_should_read_a_page_right_at_the_limit(self, sut: ReadArtifact, folder: Path) -> None:
+        (folder / "big.html").write_bytes(b"x" * (10 * 1024 * 1024))
+
+        assert len(sut("a", "big.html")) == 10 * 1024 * 1024
+
     def test_should_refuse_a_page_over_the_limit(self, sut: ReadArtifact, folder: Path) -> None:
         (folder / "big.html").write_bytes(b"x" * (10 * 1024 * 1024 + 1))
 

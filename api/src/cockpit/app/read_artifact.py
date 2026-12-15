@@ -23,8 +23,8 @@ class ReadArtifact:
                 or not file.is_file()
                 or file.stat().st_size > _LIMIT
             ):
-                raise ArtifactNotFoundError(path)
+                raise ArtifactNotFoundError
             return file.read_bytes()
         # A null byte, a name too long or a file it may not read: none is a page to show.
         except (OSError, ValueError) as error:
-            raise ArtifactNotFoundError(path) from error
+            raise ArtifactNotFoundError from error
