@@ -172,6 +172,8 @@ test.describe("painel", () => {
       const src = "/api/sessions/evals/artifact?path=%2Fhome%2Fdev%2Fcockpit%2F.previews%2Fidentidade%2Findex.html"
       await expect(frame).toHaveAttribute("src", src)
       await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
+      // The page fills the drawer under its header, not a collapsed strip.
+      expect((await frame.boundingBox())?.height).toBeGreaterThan(780)
       await expect(page.frameLocator("iframe").getByRole("heading", { name: "Prévia da identidade" })).toBeVisible()
       await expect(drawer.getByRole("link", { name: "Abrir em aba nova" })).toHaveAttribute("href", src)
       // Full width on the phone, 90% on the PC: a page squeezed into a side panel is unreadable.

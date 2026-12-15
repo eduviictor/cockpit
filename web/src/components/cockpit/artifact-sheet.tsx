@@ -53,7 +53,15 @@ export function ArtifactButton({ path }: { path: string }) {
             </SheetClose>
           </div>
           {/* No allow-same-origin: the page gets an opaque origin, so it cannot reach the cockpit or its API. */}
-          <iframe title={name} src={src} sandbox="allow-scripts" className="min-h-0 w-full flex-1 bg-background" />
+          {/* Safari gives an iframe that is itself a flex item no height: it fills a sized box instead. */}
+          <div className="relative min-h-0 flex-1">
+            <iframe
+              title={name}
+              src={src}
+              sandbox="allow-scripts"
+              className="absolute inset-0 size-full bg-background"
+            />
+          </div>
         </SheetContent>
       </Sheet>
     </>
