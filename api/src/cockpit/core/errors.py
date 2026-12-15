@@ -52,3 +52,7 @@ class WorktreeUnavailableError(CockpitError):
 
 class AttachmentsUnavailableError(CockpitError):
     code = "attachments_unavailable"
+
+
+class ArtifactNotFoundError(CockpitError):
+    code = "artifact_not_found"

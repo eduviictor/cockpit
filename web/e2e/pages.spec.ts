@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 import {
   actionRun,
+  artifactRun,
   backgroundSessions,
   codeRun,
   summaryRun,
@@ -153,6 +154,30 @@ test.describe("painel", () => {
     await row.click()
     await expect(page.getByText("git -C /home/dev/work/loja-api diff --stat -- src/webhooks")).toBeVisible()
     await expect(page.getByText("src/webhooks/pagamento.py | 12")).toBeVisible()
+  })
+
+  test("should open a page the session wrote in a sandboxed drawer", async ({ page }) => {
+    await mockApi(page, { conversation: artifactRun })
+    await page.goto("/sessoes/evals")
+    await expect(page.getByRole("button", { name: "Ver", exact: true })).toHaveCount(1)
+    await page.getByRole("button", { name: "Ver", exact: true }).click()
+    const drawer = page.getByRole("dialog", { name: "index.html" })
+    await expect(drawer).toBeVisible()
+    const frame = drawer.locator("iframe")
+    const src = "/api/sessions/evals/artifact?path=%2Fhome%2Fdev%2Fcockpit%2F.previews%2Fidentidade%2Findex.html"
+    await expect(frame).toHaveAttribute("src", src)
+    await expect(frame).toHaveAttribute("sandbox", "allow-scripts")
+    await expect(page.frameLocator("iframe").getByRole("heading", { name: "Prévia da identidade" })).toBeVisible()
+    await expect(drawer.getByRole("link", { name: "Abrir em aba nova" })).toHaveAttribute("href", src)
+    await drawer.getByRole("button", { name: "Fechar" }).click()
+    await expect(drawer).toBeHidden()
+  })
+
+  test("should offer no viewer for a file that is not a page", async ({ page }) => {
+    await mockApi(page, { conversation: actionRun })
+    await page.goto("/sessoes/evals")
+    await page.getByRole("button", { name: /6 ações/ }).click()
+    await expect(page.getByRole("button", { name: "Ver", exact: true })).toHaveCount(0)
   })
 
   test("should fold a run of actions into one line", async ({ page }) => {

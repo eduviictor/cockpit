@@ -26,6 +26,7 @@ from cockpit.app.list_folders import ListFolders
 from cockpit.app.list_mcp_servers import ListMcpServers
 from cockpit.app.list_sessions import ListSessions
 from cockpit.app.pause_session import PauseSession
+from cockpit.app.read_artifact import ReadArtifact
 from cockpit.app.read_queue_now import ReadQueueNow
 from cockpit.app.registry import SessionRegistry
 from cockpit.app.rename_session import RenameSession
@@ -39,6 +40,7 @@ from cockpit.app.stop_command import StopCommand
 from cockpit.app.subscribe_push import SubscribePush
 from cockpit.app.unsubscribe_push import UnsubscribePush
 from cockpit.core.errors import (
+    ArtifactNotFoundError,
     AttachmentsUnavailableError,
     CockpitError,
     DangerConfirmationRequiredError,
@@ -80,6 +82,7 @@ _FORWARDED_HOST = "x-forwarded-host"
 _TAILSCALE_LOGIN = "tailscale-user-login"
 _STATUS = {
     SessionNotFoundError: 404,
+    ArtifactNotFoundError: 404,
     InvalidFolderError: 400,
     NotARepoError: 400,
     WorktreeUnavailableError: 409,
@@ -93,6 +96,11 @@ _STATUS = {
     DangerConfirmationRequiredError: 428,
 }
 _KEEPALIVE_SECONDS = 15
+_ARTIFACT_HEADERS = {
+    "Content-Security-Policy": "sandbox allow-scripts",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+}
 
 
 _ATTACHMENTS_LIMIT = 5
@@ -337,6 +345,12 @@ def create_app(
         if workspace is None:
             return Changes(repo=False)
         return await GetChanges(registry, workspace)(session_id)
+
+    @app.get("/api/sessions/{session_id}/artifact")
+    async def artifact(session_id: str, path: str) -> Response:
+        page = await asyncio.to_thread(ReadArtifact(registry), session_id, path)
+        # The page runs in a sandbox with no origin: it can neither read the cockpit nor call the API.
+        return Response(page, media_type="text/html; charset=utf-8", headers=_ARTIFACT_HEADERS)
 
     @app.post("/api/sessions/{session_id}/interrupt")
     async def interrupt(session_id: str) -> Session:

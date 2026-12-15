@@ -685,3 +685,43 @@ class TestAccounts:
         sut = TestClient(create_app(registry), base_url=LOCAL)
 
         assert sut.get("/api/accounts").json() == ["work", "personal"]
+
+
+class TestArtifact:
+    @pytest.fixture
+    def sut(self, tmp_path: Path) -> TestClient:
+        (tmp_path / "page.html").write_text("<p>oi</p>")
+        session = Session(
+            id="a",
+            title="a",
+            cwd=str(tmp_path),
+            account=Account.PERSONAL,
+            status=SessionStatus.PAUSED,
+            created_at=datetime(2026, 12, 15, tzinfo=UTC),
+            updated_at=datetime(2026, 12, 15, tzinfo=UTC),
+        )
+        registry = SessionRegistry(
+            FakeAgent(), InMemoryStore([session]), lambda: datetime(2026, 12, 15, tzinfo=UTC)
+        )
+        return TestClient(create_app(registry), base_url=LOCAL)
+
+    def test_should_serve_the_page_sandboxed(self, sut: TestClient) -> None:
+        response = sut.get("/api/sessions/a/artifact", params={"path": "page.html"})
+
+        assert response.status_code == 200
+        assert response.text == "<p>oi</p>"
+        assert response.headers["content-type"] == "text/html; charset=utf-8"
+        assert response.headers["content-security-policy"] == "sandbox allow-scripts"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["cache-control"] == "no-store"
+
+    def test_should_not_serve_a_file_outside_the_folder(self, sut: TestClient) -> None:
+        response = sut.get("/api/sessions/a/artifact", params={"path": "../x.html"})
+
+        assert (response.status_code, response.json()) == (404, {"error": "artifact_not_found"})
+
+    def test_should_refuse_the_sandboxed_page_calling_the_api(self, sut: TestClient) -> None:
+        # A sandboxed page has no origin: the browser sends "null".
+        response = sut.get("/api/sessions", headers={"origin": "null"})
+
+        assert response.status_code == 403

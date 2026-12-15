@@ -46,6 +46,7 @@ import {
 } from "@/lib/api"
 
 import { AttachmentList, FileChips, MAX_ATTACHMENTS, readAttachments, withAttachments } from "./attachments"
+import { ArtifactButton, artifactPath } from "./artifact-sheet"
 import { AppShell } from "./app-shell"
 import { Markdown } from "./markdown"
 import { PermissionActions } from "./permission-actions"
@@ -89,18 +90,22 @@ function ToolRow({ entry, result }: { entry: ChatEntry; result?: ChatEntry }) {
   const detail = entry.detail && entry.detail !== entry.text ? entry.detail : null
   const expandable = Boolean(detail || result)
   const Icon = toolIcons[entry.tool ?? ""] ?? WrenchIcon
+  const artifact = artifactPath(entry.tool, entry.detail)
   return (
     <div className="rounded-md border bg-muted/40 text-sm">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={expandable ? open : undefined}
-        className="flex min-h-11 w-full items-center gap-2 px-2.5 py-2 text-left sm:min-h-0"
-      >
-        <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{entry.text}</span>
-        {expandable && <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />}
-      </button>
+      <div className="flex items-center gap-1 pr-1">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={expandable ? open : undefined}
+          className="flex min-h-11 w-full items-center gap-2 px-2.5 py-2 text-left sm:min-h-0"
+        >
+          <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{entry.text}</span>
+          {expandable && <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />}
+        </button>
+        {artifact && <ArtifactButton path={artifact} />}
+      </div>
       {/* What a tool read (a screenshot) shows even folded: it is the evidence. */}
       <Thumbnails images={result?.images ?? []} className="px-2.5 pb-2" />
       {open && detail && (
