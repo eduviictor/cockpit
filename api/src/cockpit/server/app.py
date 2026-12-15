@@ -444,7 +444,8 @@ def create_app(
                     try:
                         event = await asyncio.wait_for(queue.get(), _KEEPALIVE_SECONDS)
                     except TimeoutError:
-                        yield ": keepalive\n\n"
+                        # A named event, not a comment: the page sees it and knows the stream is alive.
+                        yield "event: ping\ndata: {}\n\n"
                         continue
                     yield f"data: {json.dumps(event.model_dump(mode='json'))}\n\n"
             finally:
