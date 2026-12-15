@@ -34,7 +34,7 @@ export const modes: Option<PermissionMode>[] = [
   { value: "auto", label: "Auto", hint: "O Claude decide sozinho o que é seguro", icon: ZapIcon },
 ]
 
-const models: Option<ModelChoice | "default">[] = [
+export const models: Option<ModelChoice | "default">[] = [
   { value: "default", label: "Padrão", hint: "O da sua conta" },
   { value: "opus", label: "Opus", hint: "Mais capaz, mais lento" },
   { value: "sonnet", label: "Sonnet", hint: "Equilibrado" },
@@ -59,20 +59,8 @@ const chipClass: Record<PermissionMode, string> = {
   auto: "border-warning/60 bg-warning/10 hover:bg-warning/15",
 }
 
-export function SessionSettings({
-  session,
-  onChange,
-  onCommand,
-  id,
-  children,
-}: {
-  session: Session
-  onChange: (session: Session) => void
-  onCommand?: (command: string, typeMore: boolean) => void
-  id?: string
-  // Comes first in the row, as the attach button in the composer's options.
-  children?: React.ReactNode
-}) {
+// One place for changing a session's settings: the composer's pickers and the phone's session menu share it.
+export function useSettingChanges(session: Session, onChange: (session: Session) => void) {
   const mode = modes.find((m) => m.value === session.permission_mode) ?? modes[0]
   const model = models.find((m) => m.value === (session.model ?? "default")) ?? models[0]
   const effort = efforts.find((e) => e.value === (session.effort ?? "default")) ?? efforts[0]
@@ -111,6 +99,25 @@ export function SessionSettings({
       toast.error("Não deu para trocar o esforço. Tente de novo.")
     }
   }
+
+  return { mode, model, effort, changeMode, changeModel, changeEffort }
+}
+
+export function SessionSettings({
+  session,
+  onChange,
+  onCommand,
+  id,
+  children,
+}: {
+  session: Session
+  onChange: (session: Session) => void
+  onCommand?: (command: string, typeMore: boolean) => void
+  id?: string
+  // Comes first in the row, as the attach button in the composer's options.
+  children?: React.ReactNode
+}) {
+  const { mode, model, effort, changeMode, changeModel, changeEffort } = useSettingChanges(session, onChange)
 
   const ModeIcon = mode.icon ?? ShieldIcon
   return (

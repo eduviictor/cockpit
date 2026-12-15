@@ -43,6 +43,24 @@ async function openMore(page: Page) {
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
 }
 
+test.describe("telas da barra de abas", () => {
+  for (const [route, title] of [
+    ["/sessoes", "Sessões"],
+    ["/uso", "Uso"],
+    ["/ajustes", "Ajustes"],
+  ])
+    test(`should render ${route} without errors in both themes`, async ({ page }) => {
+      const errors = collectErrors(page)
+      await mockApi(page, { usage })
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.goto(route)
+        await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
+      }
+      expect(errors).toEqual([])
+    })
+})
+
 test.describe("painel", () => {
   test("should render without errors in both themes", async ({ page }) => {
     const errors = collectErrors(page)
@@ -181,6 +199,21 @@ test.describe("painel", () => {
       await drawer.getByRole("button", { name: "Fechar" }).click()
       await expect(drawer).toBeHidden()
     })
+
+  test("should keep the viewer reachable when the actions fold", async ({ page }) => {
+    const write = artifactRun[1]
+    const folded = [
+      artifactRun[0],
+      ...actionRun.filter((e) => e.kind !== "assistant").slice(0, 4),
+      write,
+      artifactRun[2],
+    ]
+    await mockApi(page, { conversation: folded })
+    await page.goto("/sessoes/evals")
+    await expect(page.getByRole("button", { name: /ações/ })).toBeVisible()
+    await page.getByRole("button", { name: "Ver", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "index.html" })).toBeVisible()
+  })
 
   test("should offer no viewer for a file that is not a page", async ({ page }) => {
     await mockApi(page, { conversation: actionRun })
@@ -1472,6 +1505,35 @@ test.describe("painel", () => {
     await expect(column.getByRole("listitem")).toHaveCount(4)
     await dev.click()
     await expect(column.getByRole("listitem")).toHaveCount(0)
+  })
+})
+
+test.describe("marca", () => {
+  test("should serve the app icons the manifest lists", async ({ page, request }) => {
+    const manifest = await (await request.get("/manifest.webmanifest")).json()
+    expect(manifest.theme_color).toBe("#0b0e14")
+    expect(manifest.background_color).toBe("#0b0e14")
+    expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(
+      expect.arrayContaining(["192x192", "512x512", "180x180"]),
+    )
+    expect(manifest.icons.some((icon: { purpose?: string }) => icon.purpose === "maskable")).toBe(true)
+    for (const icon of manifest.icons) {
+      const response = await request.get(icon.src)
+      expect(response.status(), icon.src).toBe(200)
+      expect(response.headers()["content-type"]).toBe("image/png")
+    }
+    await mockApi(page)
+    await page.goto("/")
+    await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /\/icon\//)
+    await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2)
+  })
+
+  test("should paint the browser bar with the theme chosen in the app", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" })
+    await page.addInitScript(() => localStorage.setItem("theme", "light"))
+    await mockApi(page)
+    await page.goto("/")
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#f4f6f9")
   })
 })
 

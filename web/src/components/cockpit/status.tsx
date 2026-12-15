@@ -17,6 +17,10 @@ export const statusLabel: Record<SessionStatus, string> = {
 // Waiting on the user and not read yet: the one state that asks for attention.
 export const needsYou = (session: Session) => session.status === "waiting" && !session.seen
 
+// What the board's first column and the tab badge count: waiting on you or crashed.
+export const needsAttention = (session: Session) =>
+  session.origin !== "terminal" && (needsYou(session) || session.status === "crashed")
+
 // Read and idle, but a background task still works: it shows as running until the task ends.
 const inBackground = (session: Session) =>
   session.status === "waiting" && Boolean(session.seen) && session.tasks.length > 0

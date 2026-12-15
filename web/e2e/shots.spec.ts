@@ -213,6 +213,11 @@ const views = [
   { name: "painel-busca-arquivadas", route: "/", list: withArchived, search: "agenda" },
   { name: "painel-busca-vazia", route: "/", list: withArchived, search: "kubernetes" },
   { name: "menu-busca", route: "/", list: withArchived, menu: true, sideSearch: "pagamentos" },
+  { name: "sessoes", route: "/sessoes", list: sessions },
+  { name: "sessoes-esperando", route: "/sessoes", list: sessions, clicks: ["Esperando"] },
+  { name: "sessoes-vazia", route: "/sessoes", list: [] },
+  { name: "uso", route: "/uso", list: sessions, usage },
+  { name: "ajustes", route: "/ajustes", list: sessions, version: versions.nova },
   { name: "nova-sessao", route: "/", list: fullBoard, clicks: ["Nova sessão"] },
   { name: "nova-sessao-procurar", route: "/", list: fullBoard, clicks: ["Nova sessão", "Procurar outra pasta"] },
   { name: "nova-sessao-escolhida", route: "/", list: fullBoard, clicks: ["Nova sessão"], pick: "vitrine" },
@@ -286,8 +291,9 @@ function shoot(width: number) {
         })
         await page.setViewportSize({ width, height: 900 })
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })
-        await page.goto(view.route)
-        if ("menu" in view && width < 768) await page.getByRole("button", { name: "Toggle Sidebar" }).first().click()
+        // The phone has no side menu: what lived in it is the Sessões and Ajustes screens.
+        const phoneMenu = "menu" in view && width < 768
+        await page.goto(phoneMenu ? ("sideSearch" in view ? "/sessoes" : "/ajustes") : view.route)
         if ("expand" in view && /^(Modo|Modelo|Esforço|Comandos)/.test(view.expand ?? ""))
           await page.getByRole("button", { name: /^Mais opções/ }).click()
         if ("expand" in view)
@@ -307,7 +313,11 @@ function shoot(width: number) {
             })
         if ("clicks" in view)
           for (const name of view.clicks ?? []) await page.getByRole("button", { name, exact: true }).last().click()
-        if ("menuitem" in view && view.menuitem) await page.getByRole("menuitem", { name: view.menuitem }).click()
+        if ("menuitem" in view && view.menuitem) {
+          const item = page.getByRole("menuitem", { name: view.menuitem })
+          // The phone menu is a bottom sheet of buttons.
+          await item.or(page.getByRole("dialog").getByRole("button", { name: view.menuitem })).click()
+        }
         if ("scroll" in view && view.scroll) await page.mouse.wheel(0, view.scroll)
         if ("pick" in view && view.pick) await page.getByRole("button", { name: new RegExp(`^${view.pick} `) }).click()
         if ("isolated" in view) await page.getByText("Cópia isolada").click()
@@ -316,7 +326,9 @@ function shoot(width: number) {
         if ("search" in view && view.search)
           await page.getByRole("searchbox", { name: "Buscar sessões" }).fill(view.search)
         if ("sideSearch" in view && view.sideSearch)
-          await page.getByRole("searchbox", { name: "Buscar sessão" }).fill(view.sideSearch)
+          await page
+            .getByRole("searchbox", { name: phoneMenu ? "Buscar sessões" : "Buscar sessão" })
+            .fill(view.sideSearch)
         if ("check" in view)
           for (const name of view.check ?? []) await page.getByRole("checkbox", { name: new RegExp(name) }).click()
         if ("type" in view && view.type) await page.getByRole("textbox", { name: "Mensagem" }).fill(view.type)
