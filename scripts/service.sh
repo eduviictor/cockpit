@@ -33,6 +33,14 @@ svc_install() {
     # Deploys and rollbacks run without the installing shell: the installed agent keeps the choice.
     account=${COCKPIT_DEFAULT_ACCOUNT:-$(plutil -extract EnvironmentVariables.COCKPIT_DEFAULT_ACCOUNT raw \
       "$(_plist api)" 2>/dev/null || echo personal)}
+    # Anything else crash-loops the API; failing here stops the deploy before it switches.
+    case $account in
+      work | personal) ;;
+      *)
+        echo "COCKPIT_DEFAULT_ACCOUNT must be work or personal, got: $account" >&2
+        return 1
+        ;;
+    esac
     mkdir -p "$agents" "$HOME/Library/Logs/cockpit"
     for plist in "$1"/deploy/launchd/*.plist; do
       [ -e "$plist" ] || continue

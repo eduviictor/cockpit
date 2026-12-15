@@ -142,6 +142,20 @@ class TestServiceShOnMacos:
 
         assert agent.read_text() == "work\n"
 
+    def test_should_refuse_an_unknown_default_account_before_writing(
+        self, sut: Shell, tmp_path: Path
+    ) -> None:
+        agent = self.install_account_template(sut, tmp_path)
+
+        # An old release's service.sh left the placeholder itself in the installed agent once.
+        with pytest.raises(subprocess.CalledProcessError, match="exit status 1"):
+            sut.run(
+                f"repo=/r live=/l; svc_install {tmp_path / 'release'}",
+                COCKPIT_DEFAULT_ACCOUNT="@DEFAULT_ACCOUNT@",
+            )
+
+        assert not agent.exists()
+
     @staticmethod
     def install_account_template(sut: Shell, tmp_path: Path) -> Path:
         launchd = tmp_path / "release" / "deploy" / "launchd"
