@@ -313,7 +313,11 @@ function shoot(width: number) {
             })
         if ("clicks" in view)
           for (const name of view.clicks ?? []) await page.getByRole("button", { name, exact: true }).last().click()
-        if ("menuitem" in view && view.menuitem) await page.getByRole("menuitem", { name: view.menuitem }).click()
+        if ("menuitem" in view && view.menuitem) {
+          const item = page.getByRole("menuitem", { name: view.menuitem })
+          // The phone menu is a bottom sheet of buttons.
+          await item.or(page.getByRole("dialog").getByRole("button", { name: view.menuitem })).click()
+        }
         if ("scroll" in view && view.scroll) await page.mouse.wheel(0, view.scroll)
         if ("pick" in view && view.pick) await page.getByRole("button", { name: new RegExp(`^${view.pick} `) }).click()
         if ("isolated" in view) await page.getByText("Cópia isolada").click()

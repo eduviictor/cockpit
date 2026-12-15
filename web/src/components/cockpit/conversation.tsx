@@ -2,7 +2,7 @@
 
 import { cn } from "cn"
 import {
-  ArrowLeftIcon,
+  ChevronLeftIcon,
   BotIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -192,6 +192,17 @@ function ToolGroup({ tools }: { tools: Tool[] }) {
         <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
       </button>
       {!open && <Thumbnails images={tools.flatMap((tool) => tool.result?.images ?? [])} />}
+      {/* A page the session wrote is a result too: it stays reachable with the group folded. */}
+      {!open &&
+        [...new Set(tools.map((tool) => artifactPath(tool.entry.tool, tool.entry.detail)))].map(
+          (path) =>
+            path && (
+              <div key={path} className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="min-w-0 flex-1 truncate">{path.split("/").pop()}</span>
+                <ArtifactButton path={path} />
+              </div>
+            ),
+        )}
       {open && (
         <div className="flex flex-col gap-2 border-l pl-3">
           {tools.map((tool) => (
@@ -331,6 +342,9 @@ function Queue({
 }
 
 // On a wide screen the bars run edge to edge while their content keeps a readable 48rem column.
+// On the phone the request floats above the box instead of replacing it.
+const floating =
+  "max-md:absolute max-md:inset-x-2.5 max-md:bottom-full max-md:mb-2 max-md:overflow-hidden max-md:rounded-2xl max-md:border max-md:bg-card max-md:shadow-lg"
 const column = "md:px-[max(1rem,calc((100%-48rem)/2))]"
 
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches
@@ -401,9 +415,10 @@ function Frame({ children }: { children: React.ReactNode }) {
 function BackLink() {
   return (
     // On the PC the menu is always there; the arrow is for the phone.
-    <Button variant="ghost" size="icon" className="size-11 shrink-0 md:hidden" asChild>
+    <Button variant="ghost" className="h-11 shrink-0 gap-0 pr-3 pl-1 text-primary md:hidden" asChild>
       <Link href="/" aria-label="Voltar ao painel">
-        <ArrowLeftIcon />
+        <ChevronLeftIcon className="size-6" />
+        Painel
       </Link>
     </Button>
   )
@@ -736,9 +751,9 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
       )}
       <header className={cn("flex items-center gap-2 border-b px-2 pt-[env(safe-area-inset-top)]", column)}>
         <BackLink />
-        <div className="min-w-0 flex-1 py-2">
+        <div className="min-w-0 flex-1 py-2 max-md:text-center">
           <h1 className="truncate text-base font-semibold">{session.title}</h1>
-          <div className="flex items-center gap-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+          <div className="flex items-center gap-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground max-md:justify-center">
             <span className="inline-flex shrink-0 items-center gap-1.5 text-foreground">
               <StatusMark status={session.status} />
               {/* The phone row drops "você" so the folder keeps a readable name. */}
@@ -756,11 +771,15 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
             {session.origin === "terminal" && <TerminalTag live={session.live_in_terminal} />}
           </div>
         </div>
-        <SessionMenu session={session} onChange={onChange} />
+        <SessionMenu
+          session={session}
+          onChange={onChange}
+          pause={{ running: isOpen, busy: toggling || session.live_in_terminal, onToggle: toggle }}
+        />
         <Button
           variant="ghost"
           size="icon"
-          className="size-11 shrink-0"
+          className="size-11 shrink-0 max-md:hidden"
           aria-label={isOpen ? "Pausar sessão" : "Retomar sessão"}
           onClick={toggle}
           disabled={toggling || session.live_in_terminal}
@@ -816,38 +835,44 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
         )}
       </div>
 
-      <footer className="border-t pb-[env(safe-area-inset-bottom)]">
+      <footer className="relative border-t pb-[env(safe-area-inset-bottom)]">
         {session.pending?.tool === PLAN_TOOL ? (
-          <div className={cn("space-y-3 bg-warning/10 p-4", column)}>
-            <div>
-              <p className="text-sm font-medium">Plano pronto. Aprovar?</p>
-              <p className="text-sm text-muted-foreground">Depois de aprovar, segue em {modes[0].label}.</p>
+          <div className={floating}>
+            <div className={cn("space-y-3 bg-warning/10 p-4", column)}>
+              <div>
+                <p className="text-sm font-medium">Plano pronto. Aprovar?</p>
+                <p className="text-sm text-muted-foreground">Depois de aprovar, segue em {modes[0].label}.</p>
+              </div>
+              <PermissionActions
+                key={session.pending.id}
+                session={session}
+                onChange={onChange}
+                size="lg"
+                onDeny={() => setRevising(true)}
+              />
             </div>
-            <PermissionActions
-              key={session.pending.id}
-              session={session}
-              onChange={onChange}
-              size="lg"
-              onDeny={() => setRevising(true)}
-            />
           </div>
         ) : session.pending?.questions.length ? (
           <Questions key={session.pending.id} session={session} onChange={onChange} className={column} />
         ) : session.pending ? (
-          <div
-            className={cn("space-y-3 p-4", column, session.pending.dangerous ? "bg-destructive/10" : "bg-warning/10")}
-          >
-            <p className="text-sm font-medium">
-              {session.pending.dangerous ? "Comando perigoso. Quer mesmo permitir?" : "Pede permissão para rodar:"}
-            </p>
-            <code className="block max-h-32 overflow-auto rounded-md bg-card px-3 py-2 font-mono text-xs break-all">
-              {session.pending.summary}
-            </code>
-            <PermissionActions key={session.pending.id} session={session} onChange={onChange} size="lg" />
+          <div className={floating}>
+            <div
+              className={cn("space-y-3 p-4", column, session.pending.dangerous ? "bg-destructive/10" : "bg-warning/10")}
+            >
+              <p className="text-sm font-medium">
+                {session.pending.dangerous ? "Comando perigoso. Quer mesmo permitir?" : "Pede permissão para rodar:"}
+              </p>
+              <code className="block max-h-32 overflow-auto rounded-md bg-card px-3 py-2 font-mono text-xs break-all">
+                {session.pending.summary}
+              </code>
+              <PermissionActions key={session.pending.id} session={session} onChange={onChange} size="lg" />
+            </div>
           </div>
-        ) : (
+        ) : null}
+        {!session.pending?.questions.length && (
           <form
-            className={cn("flex flex-wrap items-end gap-2 p-3", column)}
+            // With a request open the PC shows only the card; the phone keeps the box under the floating one.
+            className={cn("flex flex-wrap items-end gap-2 p-3", column, session.pending && "md:hidden")}
             onSubmit={(event) => {
               event.preventDefault()
               void send()
@@ -922,7 +947,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
               type="button"
               variant="ghost"
               size="icon-lg"
-              className="relative size-11"
+              className="relative size-11 max-md:rounded-full max-md:bg-muted"
               aria-label={
                 more
                   ? "Fechar opções"
@@ -989,19 +1014,21 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
               autoFocus={revising}
               rows={1}
               // One line centred in the 44px box: text-base on the phone, text-sm from md.
-              className="max-h-40 min-h-11 flex-1 resize-none py-2.5 md:py-3"
+              className="max-h-40 min-h-11 flex-1 resize-none py-2.5 max-md:rounded-3xl max-md:px-4 md:py-3"
               placeholder={
                 revising && canSend
                   ? "O que mudar no plano?"
                   : quote && canSend
                     ? "Escreva sobre o trecho"
-                    : session.status === "running"
-                      ? "Entra na fila"
-                      : canSend
-                        ? "Responder"
-                        : toggling
-                          ? "Retomando…"
-                          : "Retome a sessão para responder"
+                    : session.pending
+                      ? "Responda o pedido acima"
+                      : session.status === "running"
+                        ? "Entra na fila"
+                        : canSend
+                          ? "Responder"
+                          : toggling
+                            ? "Retomando…"
+                            : "Retome a sessão para responder"
               }
             />
             {session.status === "running" &&
@@ -1033,7 +1060,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
             <Button
               type="submit"
               size="icon-lg"
-              className="size-11"
+              className="size-11 max-md:rounded-full"
               aria-label="Enviar"
               disabled={!canSend || sending || (!text.trim() && attachments.length === 0)}
             >

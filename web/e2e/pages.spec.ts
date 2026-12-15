@@ -200,6 +200,21 @@ test.describe("painel", () => {
       await expect(drawer).toBeHidden()
     })
 
+  test("should keep the viewer reachable when the actions fold", async ({ page }) => {
+    const write = artifactRun[1]
+    const folded = [
+      artifactRun[0],
+      ...actionRun.filter((e) => e.kind !== "assistant").slice(0, 4),
+      write,
+      artifactRun[2],
+    ]
+    await mockApi(page, { conversation: folded })
+    await page.goto("/sessoes/evals")
+    await expect(page.getByRole("button", { name: /ações/ })).toBeVisible()
+    await page.getByRole("button", { name: "Ver", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "index.html" })).toBeVisible()
+  })
+
   test("should offer no viewer for a file that is not a page", async ({ page }) => {
     await mockApi(page, { conversation: actionRun })
     await page.goto("/sessoes/evals")

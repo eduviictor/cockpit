@@ -15,7 +15,9 @@ import {
 } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { type Account, accountLabel, api, ApiError, type Attachment, type Session } from "@/lib/api"
 
 import { AttachmentList, MAX_ATTACHMENTS, readAttachments, withAttachments } from "./attachments"
@@ -53,6 +55,7 @@ export function NewSessionDialog({
   const [isolated, setIsolated] = useState(false)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const picker = useRef<HTMLInputElement>(null)
+  const mobile = useIsMobile()
 
   useEffect(() => {
     if (!open) return
@@ -87,6 +90,146 @@ export function NewSessionDialog({
     }
   }
 
+  const content = (
+    <>
+      <form
+        id="new-session"
+        className="min-w-0 space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void create()
+        }}
+      >
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor="cwd">Pasta</Label>
+          {open && (
+            <FolderPicker
+              id="cwd"
+              value={cwd}
+              sessions={sessions}
+              invalid={error?.startsWith("Essa pasta")}
+              onChange={(path, owner) => {
+                setCwd(path)
+                if (owner && accounts.includes(owner)) setAccount(owner)
+              }}
+            />
+          )}
+        </div>
+        {/* The whole row is the target: the box alone is too small for a finger. */}
+        <label htmlFor="isolated" className="flex min-h-11 cursor-pointer items-start gap-3">
+          <Checkbox
+            id="isolated"
+            data-hit-area="own"
+            checked={isolated}
+            onCheckedChange={(checked) => setIsolated(checked === true)}
+            className="mt-0.5"
+          />
+          <span className="space-y-0.5">
+            <span className="block text-sm font-medium">Cópia isolada</span>
+            <span className="block text-sm text-muted-foreground">
+              Branch própria em .claude/worktrees. Sua pasta fica como está.
+            </span>
+          </span>
+        </label>
+        {accounts.length > 1 && (
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium">Conta</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {accounts.map((option) => (
+                <Button
+                  key={option}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={account === option}
+                  onClick={() => setAccount(option)}
+                  className={cn(
+                    account === option &&
+                      "border-primary bg-primary/10 hover:bg-primary/15 dark:border-primary dark:bg-primary/15 dark:hover:bg-primary/20",
+                  )}
+                >
+                  {accountLabel[option]}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="prompt">Primeira mensagem</Label>
+          <Textarea
+            id="prompt"
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            rows={3}
+            className="max-h-48 overflow-y-auto"
+            required
+          />
+        </div>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11 gap-1.5 sm:h-8"
+            disabled={busy || attachments.length >= MAX_ATTACHMENTS}
+            onClick={() => picker.current?.click()}
+          >
+            <PaperclipIcon aria-hidden />
+            Anexar arquivo
+          </Button>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            data-testid="new-session-file-picker"
+            onChange={(event) => {
+              const files = event.target.files
+              if (files)
+                void readAttachments(files).then((read) => setAttachments((current) => withAttachments(current, read)))
+              event.target.value = ""
+            }}
+          />
+          <AttachmentList
+            items={attachments}
+            onRemove={(index) => setAttachments((current) => current.filter((_, i) => i !== index))}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+      <DialogFooter className="sticky bottom-0 mb-0 bg-popover pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          Cancelar
+        </Button>
+        <Button type="submit" form="new-session" disabled={busy || !cwd.trim() || !prompt.trim()}>
+          {busy && <LoaderCircleIcon className="animate-spin" />}
+          {busy ? "Criando…" : "Criar sessão"}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+
+  if (mobile)
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-t-3xl px-4 pt-2 pb-0"
+        >
+          <div aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-border" />
+          <SheetHeader className="p-0">
+            <SheetTitle className="text-xl">Nova sessão</SheetTitle>
+            <SheetDescription>Escolha a pasta, a conta e o que a sessão deve fazer primeiro.</SheetDescription>
+          </SheetHeader>
+          {content}
+        </SheetContent>
+      </Sheet>
+    )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* A tall dialog (long message, attachments) scrolls inside the screen, its button always reachable. */}
@@ -95,125 +238,7 @@ export function NewSessionDialog({
           <DialogTitle>Nova sessão</DialogTitle>
           <DialogDescription>Escolha a pasta, a conta e o que a sessão deve fazer primeiro.</DialogDescription>
         </DialogHeader>
-        <form
-          id="new-session"
-          className="min-w-0 space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void create()
-          }}
-        >
-          <div className="min-w-0 space-y-1.5">
-            <Label htmlFor="cwd">Pasta</Label>
-            {open && (
-              <FolderPicker
-                id="cwd"
-                value={cwd}
-                sessions={sessions}
-                invalid={error?.startsWith("Essa pasta")}
-                onChange={(path, owner) => {
-                  setCwd(path)
-                  if (owner && accounts.includes(owner)) setAccount(owner)
-                }}
-              />
-            )}
-          </div>
-          {/* The whole row is the target: the box alone is too small for a finger. */}
-          <label htmlFor="isolated" className="flex min-h-11 cursor-pointer items-start gap-3">
-            <Checkbox
-              id="isolated"
-              data-hit-area="own"
-              checked={isolated}
-              onCheckedChange={(checked) => setIsolated(checked === true)}
-              className="mt-0.5"
-            />
-            <span className="space-y-0.5">
-              <span className="block text-sm font-medium">Cópia isolada</span>
-              <span className="block text-sm text-muted-foreground">
-                Branch própria em .claude/worktrees. Sua pasta fica como está.
-              </span>
-            </span>
-          </label>
-          {accounts.length > 1 && (
-            <fieldset className="space-y-1.5">
-              <legend className="text-sm font-medium">Conta</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {accounts.map((option) => (
-                  <Button
-                    key={option}
-                    type="button"
-                    variant="outline"
-                    aria-pressed={account === option}
-                    onClick={() => setAccount(option)}
-                    className={cn(
-                      account === option &&
-                        "border-primary bg-primary/10 hover:bg-primary/15 dark:border-primary dark:bg-primary/15 dark:hover:bg-primary/20",
-                    )}
-                  >
-                    {accountLabel[option]}
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <div className="space-y-1.5">
-            <Label htmlFor="prompt">Primeira mensagem</Label>
-            <Textarea
-              id="prompt"
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              rows={3}
-              className="max-h-48 overflow-y-auto"
-              required
-            />
-          </div>
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-11 gap-1.5 sm:h-8"
-              disabled={busy || attachments.length >= MAX_ATTACHMENTS}
-              onClick={() => picker.current?.click()}
-            >
-              <PaperclipIcon aria-hidden />
-              Anexar arquivo
-            </Button>
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              hidden
-              data-testid="new-session-file-picker"
-              onChange={(event) => {
-                const files = event.target.files
-                if (files)
-                  void readAttachments(files).then((read) =>
-                    setAttachments((current) => withAttachments(current, read)),
-                  )
-                event.target.value = ""
-              }}
-            />
-            <AttachmentList
-              items={attachments}
-              onRemove={(index) => setAttachments((current) => current.filter((_, i) => i !== index))}
-            />
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </form>
-        <DialogFooter className="sticky bottom-0 mb-0 bg-popover">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="new-session" disabled={busy || !cwd.trim() || !prompt.trim()}>
-            {busy && <LoaderCircleIcon className="animate-spin" />}
-            {busy ? "Criando…" : "Criar sessão"}
-          </Button>
-        </DialogFooter>
+        {content}
       </DialogContent>
     </Dialog>
   )

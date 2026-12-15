@@ -34,7 +34,7 @@ export const modes: Option<PermissionMode>[] = [
   { value: "auto", label: "Auto", hint: "O Claude decide sozinho o que é seguro", icon: ZapIcon },
 ]
 
-const models: Option<ModelChoice | "default">[] = [
+export const models: Option<ModelChoice | "default">[] = [
   { value: "default", label: "Padrão", hint: "O da sua conta" },
   { value: "opus", label: "Opus", hint: "Mais capaz, mais lento" },
   { value: "sonnet", label: "Sonnet", hint: "Equilibrado" },

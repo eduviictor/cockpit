@@ -1,6 +1,16 @@
 "use client"
 
-import { ArchiveIcon, ArchiveRestoreIcon, EllipsisIcon, GitCompareArrowsIcon, PencilIcon } from "lucide-react"
+import { cn } from "cn"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  EllipsisIcon,
+  GitCompareArrowsIcon,
+  type LucideIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -16,9 +26,12 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { api, ApiError, type Session } from "@/lib/api"
 
 import { ChangesSheet } from "./changes-sheet"
+import { models, modes } from "./session-settings"
 import { liveHint } from "./status"
 
 const TITLE_LIMIT = 60
@@ -28,9 +41,89 @@ function failure(error: unknown, fallback: string) {
   toast.error(error instanceof ApiError && error.code === "live_in_terminal" ? liveHint : fallback)
 }
 
-export function SessionMenu({ session, onChange }: { session: Session; onChange: (session: Session) => void }) {
+function Segmented({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string
+  options: { value: string; label: string }[]
+  value: string
+  onSelect: (value: string) => void
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-muted p-0.5"
+      >
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={value === option.value}
+            onClick={() => onSelect(option.value)}
+            className={cn(
+              "min-h-10 rounded-lg px-1 text-sm text-muted-foreground",
+              value === option.value && "bg-card font-semibold text-foreground shadow-xs",
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SheetAction({
+  icon: Icon,
+  danger,
+  onClick,
+  children,
+}: {
+  icon: LucideIcon
+  danger?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-base", danger && "text-destructive")}
+    >
+      <Icon aria-hidden className="size-5" />
+      {children}
+    </button>
+  )
+}
+
+export function SessionMenu({
+  session,
+  onChange,
+  pause,
+}: {
+  session: Session
+  onChange: (session: Session) => void
+  pause?: { running: boolean; busy: boolean; onToggle: () => void }
+}) {
   const [changes, setChanges] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const mobile = useIsMobile()
+
+  async function setting(change: () => Promise<Session>, failureText: string) {
+    try {
+      onChange(await change())
+    } catch {
+      toast.error(failureText)
+    }
+  }
 
   async function archive(archived: boolean) {
     try {
@@ -46,14 +139,96 @@ export function SessionMenu({ session, onChange }: { session: Session; onChange:
     }
   }
 
+  function pick(action: () => void) {
+    setSheet(false)
+    action()
+  }
+
+  const trigger = (
+    <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Mais ações">
+      <EllipsisIcon />
+    </Button>
+  )
+
+  if (mobile)
+    return (
+      <>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-11 shrink-0"
+          aria-label="Mais ações"
+          onClick={() => setSheet(true)}
+        >
+          <EllipsisIcon />
+        </Button>
+        <Sheet open={sheet} onOpenChange={setSheet}>
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            className="gap-4 rounded-t-3xl px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          >
+            <div aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-border" />
+            <SheetHeader className="p-0">
+              <SheetTitle className="truncate text-lg">{session.title}</SheetTitle>
+              <SheetDescription className="truncate font-mono text-xs">{session.cwd}</SheetDescription>
+            </SheetHeader>
+            <Segmented
+              label="Modo"
+              options={modes}
+              value={session.permission_mode}
+              onSelect={(value) =>
+                void setting(
+                  () => api.changeMode(session.id, value as Session["permission_mode"]),
+                  "Não deu para trocar o modo. Tente de novo.",
+                )
+              }
+            />
+            <Segmented
+              label="Modelo"
+              options={models}
+              value={session.model ?? "default"}
+              onSelect={(value) =>
+                void setting(
+                  () =>
+                    api.changeModel(session.id, value === "default" ? null : (value as NonNullable<Session["model"]>)),
+                  "Não deu para trocar o modelo. Tente de novo.",
+                )
+              }
+            />
+            <div className="divide-y">
+              <SheetAction icon={GitCompareArrowsIcon} onClick={() => pick(() => setChanges(true))}>
+                Ver mudanças
+              </SheetAction>
+              <SheetAction icon={PencilIcon} onClick={() => pick(() => setRenaming(true))}>
+                Renomear
+              </SheetAction>
+              {pause && (
+                <SheetAction icon={pause.running ? PauseIcon : PlayIcon} onClick={() => pick(pause.onToggle)}>
+                  {pause.running ? "Pausar sessão" : "Retomar sessão"}
+                </SheetAction>
+              )}
+              {session.archived ? (
+                <SheetAction icon={ArchiveRestoreIcon} onClick={() => pick(() => void archive(false))}>
+                  Desarquivar
+                </SheetAction>
+              ) : (
+                <SheetAction icon={ArchiveIcon} danger onClick={() => pick(() => void archive(true))}>
+                  Arquivar
+                </SheetAction>
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
+        <ChangesSheet sessionId={session.id} open={changes} onOpenChange={setChanges} />
+        {renaming && <RenameDialog session={session} onClose={() => setRenaming(false)} onChange={onChange} />}
+      </>
+    )
+
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Mais ações">
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <DropdownMenuItem className={item} onSelect={() => setChanges(true)}>
             <GitCompareArrowsIcon />
