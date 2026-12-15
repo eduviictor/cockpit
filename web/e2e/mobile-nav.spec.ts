@@ -46,7 +46,8 @@ test.describe("navegação no celular", () => {
     await mockApi(page)
     await page.goto("/")
     const waiting = (await page.getByRole("region", { name: "Resumo" }).locator("p").nth(1).textContent()) ?? ""
-    await expect(page.getByRole("navigation", { name: "Navegação" }).getByLabel(/esperando você/)).toHaveText(waiting)
+    const tab = page.getByRole("navigation", { name: "Navegação" }).getByRole("link", { name: /^Painel/ })
+    await expect(tab).toHaveAccessibleName(`Painel, ${waiting} esperando você`)
     expect(Number(waiting)).toBeGreaterThan(0)
   })
 

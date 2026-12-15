@@ -21,6 +21,7 @@ export function TabBar({ waiting, onNew }: { waiting: number; onNew: () => void 
         key={item.href}
         href={item.href}
         aria-current={active ? "page" : undefined}
+        aria-label={item.href === "/" && waiting > 0 ? `${item.label}, ${waiting} esperando você` : undefined}
         className={cn(
           "relative flex min-h-11 flex-col items-center gap-0.5 text-[10.5px] font-medium",
           active ? "text-primary" : "text-muted-foreground",
@@ -30,7 +31,7 @@ export function TabBar({ waiting, onNew }: { waiting: number; onNew: () => void 
         {item.label}
         {item.href === "/" && waiting > 0 && (
           <span
-            aria-label={`${waiting} esperando você`}
+            aria-hidden
             className="absolute -top-1 left-[54%] rounded-full bg-warning px-1.5 text-[10px] font-bold text-foreground tabular-nums dark:text-background"
           >
             {waiting}

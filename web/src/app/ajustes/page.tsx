@@ -9,14 +9,21 @@ export default function SettingsPage() {
   return (
     <Suspense>
       <TabPage title="Ajustes">
-        <div className="max-w-md space-y-4">
-          <NotificationsToggle />
-          <div className="flex items-start gap-2 pl-2">
+        {/* A settings list: each control under the name of what it changes. */}
+        <div className="max-w-md divide-y overflow-hidden rounded-xl border bg-card">
+          {/* The toggle renders nothing where push is unavailable: the section goes with it. */}
+          <section aria-label="Notificações" className="space-y-1 p-4 [&:not(:has(>*+*))]:hidden">
+            <h2 className="text-sm font-medium text-muted-foreground">Notificações</h2>
+            <NotificationsToggle />
+          </section>
+          <section aria-label="Tema" className="flex min-h-14 items-center justify-between gap-2 px-4 py-2">
+            <h2 className="text-base font-normal">Tema</h2>
+            <ThemeToggle />
+          </section>
+          <section aria-label="Versão" className="space-y-1 p-4">
+            <h2 className="text-sm font-medium text-muted-foreground">Versão</h2>
             <VersionStatus />
-            <div className="ml-auto">
-              <ThemeToggle />
-            </div>
-          </div>
+          </section>
         </div>
       </TabPage>
     </Suspense>

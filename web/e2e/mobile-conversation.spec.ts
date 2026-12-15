@@ -47,6 +47,17 @@ test.describe("conversa no celular", () => {
       .toEqual([{ model: "sonnet" }])
   })
 
+  test("should not resend the model already chosen", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/sessoes/webhook")
+    await page.getByRole("button", { name: "Mais ações" }).tap()
+    const current = page.getByRole("radiogroup", { name: "Modelo" }).getByRole("radio", { checked: true })
+    await current.tap()
+    await page.getByRole("radiogroup", { name: "Modo" }).getByRole("radio", { checked: true }).tap()
+    await page.waitForTimeout(300)
+    expect(api.posts.filter((p) => /\/(model|mode)$/.test(p.url))).toEqual([])
+  })
+
   test("should archive from the sheet", async ({ page }) => {
     const api = await mockApi(page)
     await page.goto("/sessoes/webhook")

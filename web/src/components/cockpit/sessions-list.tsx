@@ -120,7 +120,7 @@ export function SessionsPage() {
                 aria-pressed={filter === index}
                 onClick={() => setFilter(index)}
                 className={cn(
-                  "h-9 rounded-lg text-sm text-muted-foreground",
+                  "min-h-11 rounded-lg text-sm text-muted-foreground",
                   filter === index && "bg-card font-semibold text-foreground shadow-xs",
                 )}
               >

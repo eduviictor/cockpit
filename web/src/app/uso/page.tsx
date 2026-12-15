@@ -7,7 +7,7 @@ export default function UsagePage() {
   return (
     <Suspense>
       <TabPage title="Uso">
-        <PlanUsageStrip />
+        <PlanUsageStrip page />
       </TabPage>
     </Suspense>
   )

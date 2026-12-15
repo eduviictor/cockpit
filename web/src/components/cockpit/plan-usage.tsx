@@ -1,8 +1,11 @@
 "use client"
 
 import { cn } from "cn"
+import { GaugeIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { EmptyState, ErrorState } from "@/components/app/states"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useNow } from "@/hooks/use-sessions"
 import { type Account, api, type PlanUsage } from "@/lib/api"
 import { formatReset } from "@/lib/format"
@@ -14,17 +17,24 @@ const EVERY_MS = 5 * 60_000
 const windowLabel = { five_hour: "5 horas", seven_day: "Semana" } as const
 const accounts: Account[] = ["personal", "work"]
 
-export function PlanUsageStrip() {
+// On the board it is a quiet strip that hides on failure; as the Uso page it shows every state.
+export function PlanUsageStrip({ page = false }: { page?: boolean }) {
   const [usage, setUsage] = useState<PlanUsage[]>([])
+  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading")
+  const [attempt, setAttempt] = useState(0)
   const now = useNow()
 
   useEffect(() => {
     let alive = true
     const load = () =>
       api.usage().then(
-        (next) => alive && setUsage(next),
-        // The strip only hides; the board must not fail because claude.ai did not answer.
-        () => undefined,
+        (next) => {
+          if (!alive) return
+          setUsage(next)
+          setStatus("ready")
+        },
+        // The board must not fail because claude.ai did not answer: the strip only hides.
+        () => alive && setStatus((current) => (current === "ready" ? current : "error")),
       )
     load()
     const timer = setInterval(load, EVERY_MS)
@@ -32,10 +42,29 @@ export function PlanUsageStrip() {
       alive = false
       clearInterval(timer)
     }
-  }, [])
+  }, [attempt])
 
+  if (page && status === "loading") return <Skeleton aria-busy className="h-40 w-full" />
+  if (page && status === "error")
+    return (
+      <ErrorState
+        title="Não deu para ler o uso do plano"
+        description="O claude.ai não respondeu. Tente de novo em instantes."
+        onRetry={() => {
+          setStatus("loading")
+          setAttempt((n) => n + 1)
+        }}
+      />
+    )
   const shown = accounts.filter((account) => usage.some((u) => u.account === account))
-  if (shown.length === 0) return null
+  if (shown.length === 0)
+    return page ? (
+      <EmptyState
+        icon={GaugeIcon}
+        title="Sem dados de uso"
+        description="Nenhuma conta mostrou limite do plano ainda."
+      />
+    ) : null
   return (
     <section
       aria-label="Uso do plano"

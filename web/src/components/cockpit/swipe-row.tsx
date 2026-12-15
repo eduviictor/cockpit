@@ -37,7 +37,11 @@ export function SwipeRow({
         role="button"
         tabIndex={0}
         aria-label={label}
-        onKeyDown={(event) => event.key === "Enter" && onOpen()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return
+          event.preventDefault()
+          onOpen()
+        }}
         onPointerDown={(event) => {
           start.current = { x: event.clientX, from: offset }
           moved.current = false

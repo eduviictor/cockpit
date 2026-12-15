@@ -31,7 +31,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { api, ApiError, type Session } from "@/lib/api"
 
 import { ChangesSheet } from "./changes-sheet"
-import { models, modes } from "./session-settings"
+import { models, modes, useSettingChanges } from "./session-settings"
 import { liveHint } from "./status"
 
 const TITLE_LIMIT = 60
@@ -68,7 +68,7 @@ function Segmented({
             aria-checked={value === option.value}
             onClick={() => onSelect(option.value)}
             className={cn(
-              "min-h-10 rounded-lg px-1 text-sm text-muted-foreground",
+              "min-h-11 rounded-lg px-1 text-sm text-muted-foreground",
               value === option.value && "bg-card font-semibold text-foreground shadow-xs",
             )}
           >
@@ -117,13 +117,7 @@ export function SessionMenu({
   const [sheet, setSheet] = useState(false)
   const mobile = useIsMobile()
 
-  async function setting(change: () => Promise<Session>, failureText: string) {
-    try {
-      onChange(await change())
-    } catch {
-      toast.error(failureText)
-    }
-  }
+  const { changeMode, changeModel } = useSettingChanges(session, onChange)
 
   async function archive(archived: boolean) {
     try {
@@ -177,24 +171,13 @@ export function SessionMenu({
               label="Modo"
               options={modes}
               value={session.permission_mode}
-              onSelect={(value) =>
-                void setting(
-                  () => api.changeMode(session.id, value as Session["permission_mode"]),
-                  "Não deu para trocar o modo. Tente de novo.",
-                )
-              }
+              onSelect={(value) => void changeMode(value)}
             />
             <Segmented
               label="Modelo"
               options={models}
               value={session.model ?? "default"}
-              onSelect={(value) =>
-                void setting(
-                  () =>
-                    api.changeModel(session.id, value === "default" ? null : (value as NonNullable<Session["model"]>)),
-                  "Não deu para trocar o modelo. Tente de novo.",
-                )
-              }
+              onSelect={(value) => void changeModel(value)}
             />
             <div className="divide-y">
               <SheetAction icon={GitCompareArrowsIcon} onClick={() => pick(() => setChanges(true))}>

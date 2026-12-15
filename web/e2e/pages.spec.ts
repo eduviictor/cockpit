@@ -1527,6 +1527,14 @@ test.describe("marca", () => {
     await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /\/icon\//)
     await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2)
   })
+
+  test("should paint the browser bar with the theme chosen in the app", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" })
+    await page.addInitScript(() => localStorage.setItem("theme", "light"))
+    await mockApi(page)
+    await page.goto("/")
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#f4f6f9")
+  })
 })
 
 test.describe("celular", () => {
