@@ -17,7 +17,8 @@ export const metadata: Metadata = {
   title: { default: brand.name, template: `%s | ${brand.name}` },
   description: brand.tagline,
   // Static and opaque: iOS shows a letter instead of the dynamic or transparent icon.
-  icons: { icon: "/icon-32.png", apple: "/apple-touch-icon.png" },
+  // ?v= busts the iOS cache of an earlier failed fetch; bump it when the icon changes.
+  icons: { icon: "/icon-32.png?v=2", apple: { url: "/apple-touch-icon.png?v=2", sizes: "180x180" } },
   appleWebApp: { title: brand.name, statusBarStyle: "default" },
 }
 
