@@ -28,7 +28,7 @@ from cockpit.app.list_sessions import ListSessions
 from cockpit.app.pause_session import PauseSession
 from cockpit.app.read_artifact import ReadArtifact
 from cockpit.app.read_queue_now import ReadQueueNow
-from cockpit.app.registry import SessionRegistry
+from cockpit.app.registry import SessionRegistry, TextEvent
 from cockpit.app.rename_session import RenameSession
 from cockpit.app.resolve_permission import ResolvePermission
 from cockpit.app.restart_session import RestartSession
@@ -446,6 +446,9 @@ def create_app(
                     except TimeoutError:
                         # A named event, not a comment: the page sees it and knows the stream is alive.
                         yield "event: ping\ndata: {}\n\n"
+                        continue
+                    if isinstance(event, TextEvent):
+                        yield f"event: text\ndata: {event.model_dump_json()}\n\n"
                         continue
                     yield f"data: {json.dumps(event.model_dump(mode='json'))}\n\n"
             finally:

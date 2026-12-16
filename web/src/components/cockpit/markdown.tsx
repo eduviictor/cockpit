@@ -1,3 +1,4 @@
+import { memo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
@@ -30,7 +31,8 @@ const components: Components = {
   code: ({ children }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{children}</code>,
 }
 
-export function Markdown({ text }: { text: string }) {
+// Memoized: parsing every message again on each key or event is what made long conversations lag.
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
       <ReactMarkdown components={components} remarkPlugins={[remarkGfm]}>
@@ -38,4 +40,4 @@ export function Markdown({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   )
-}
+})

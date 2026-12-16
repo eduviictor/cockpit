@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import NOW, FakeAgent, InMemoryStore
+from fakes import NOW, FakeAgent, InMemoryStore, next_event
 from fastapi.testclient import TestClient
 
 from cockpit.app.create_session import CreateSession
@@ -88,7 +88,7 @@ class TestDiscoverSessions:
                 if change:
                     catalog.sessions[1] = terminal("t2", live=False, minutes=1)
                 await sut()
-                rounds.append([queue.get_nowait().session.id for _ in range(queue.qsize())])
+                rounds.append([next_event(queue).session.id for _ in range(queue.qsize())])
             return rounds
 
         assert run(scenario()) == [["t1", "t2"], [], ["t2"]]

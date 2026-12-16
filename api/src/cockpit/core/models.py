@@ -173,6 +173,8 @@ class ChatEntry(BaseModel):
     text: str
     at: datetime
     tool: str | None = None
+    # Pairs a tool with its result: parallel ones finish out of order.
+    tool_use_id: str | None = None
     # A tool's raw input (the command, the path): text says what it does in words.
     detail: str | None = None
     # What the person attached, or what a tool read (a screenshot): shown as thumbnails.

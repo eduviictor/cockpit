@@ -4,7 +4,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 import pytest
-from fakes import NOW, FakeAgent, FakeNotifier, FakeShell, InMemoryStore
+from fakes import NOW, FakeAgent, FakeNotifier, FakeShell, InMemoryStore, next_event
 
 from cockpit.app.registry import SessionEvent, SessionRegistry
 from cockpit.core.errors import InvalidStateError, SessionNotFoundError
@@ -286,7 +286,7 @@ class TestRunCommand:
             events = sut.subscribe()
             await sut.run_command("a", "yes")
             await settle()
-            return [events.get_nowait() for _ in range(events.qsize())]
+            return [next_event(events) for _ in range(events.qsize())]
 
         updates = [e.entry for e in run(scenario()) if e.entry is not None]
         assert len(updates) == 3
@@ -307,7 +307,7 @@ class TestRunCommand:
             await sut.run_command("a", "npm run dev")
             await shell.started.wait()
             await asyncio.sleep(0.4)
-            updates = [events.get_nowait().entry for _ in range(events.qsize())]
+            updates = [next_event(events).entry for _ in range(events.qsize())]
             shell.gate.set()  # type: ignore[union-attr]
             return [u.detail for u in updates if u is not None]
 

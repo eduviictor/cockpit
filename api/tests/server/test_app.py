@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from cockpit.app.registry import SessionRegistry
+from cockpit.app.registry import SessionEvent, SessionRegistry, TextEvent
 from cockpit.core.errors import WorktreeUnavailableError
 from cockpit.core.models import (
     Account,
@@ -277,6 +277,27 @@ class TestEvents:
                 await stream.aclose()
 
         assert asyncio.run(first_chunk()) == "event: ping\ndata: {}\n\n"
+
+    def test_should_send_the_text_being_written_under_its_own_name(
+        self, sut: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        queue: asyncio.Queue[SessionEvent | TextEvent] = asyncio.Queue()
+        queue.put_nowait(TextEvent(session_id="a", text="Olá\n", start=True))
+        monkeypatch.setattr(SessionRegistry, "subscribe", lambda _: queue)
+        app: FastAPI = sut.app  # type: ignore[assignment]
+        route = next(r for r in app.routes if isinstance(r, APIRoute) and r.path == "/api/events")
+
+        async def first_chunk() -> object:
+            response = await route.endpoint()
+            stream = response.body_iterator
+            try:
+                return await anext(stream)
+            finally:
+                await stream.aclose()
+
+        assert asyncio.run(first_chunk()) == (
+            'event: text\ndata: {"session_id":"a","text":"Olá\\n","start":true}\n\n'
+        )
 
 
 class TestNoDocs:

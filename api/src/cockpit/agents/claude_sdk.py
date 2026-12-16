@@ -18,6 +18,7 @@ from claude_agent_sdk import (
     PermissionResultAllow,
     PermissionResultDeny,
     ResultMessage,
+    StreamEvent,
     SystemMessage,
     TaskNotificationMessage,
     TaskStartedMessage,
@@ -135,12 +136,15 @@ def _commands(init: Mapping[str, object]) -> list[str]:
     return sorted(set(names) - local)
 
 
-def _tool_entry(tool: str, tool_input: Mapping[str, object], at: datetime) -> ChatEntry:
+def _tool_entry(
+    tool: str, tool_input: Mapping[str, object], at: datetime, tool_use_id: str | None
+) -> ChatEntry:
     return ChatEntry(
         kind=EntryKind.TOOL_USE,
         text=describe(tool, tool_input),
         at=at,
         tool=tool,
+        tool_use_id=tool_use_id,
         detail=summarize(tool, tool_input),
     )
 
@@ -151,17 +155,22 @@ def _entries_from_blocks(blocks: list[Any], at: datetime, from_user: bool) -> li
         if isinstance(block, TextBlock) and block.text.strip() and not from_user:
             entries.append(ChatEntry(kind=EntryKind.ASSISTANT, text=block.text, at=at))
         elif isinstance(block, ToolUseBlock):
-            entries.append(_tool_entry(block.name, block.input, at))
+            entries.append(_tool_entry(block.name, block.input, at, block.id))
         elif isinstance(block, ToolResultBlock):
             entries.append(
                 ChatEntry(
                     kind=EntryKind.TOOL_RESULT,
                     text=_result_text(block.content),
                     at=at,
+                    tool_use_id=block.tool_use_id,
                     images=_images(block.content),
                 )
             )
     return entries
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _entry_from_part(
@@ -172,11 +181,15 @@ def _entry_from_part(
         name = str(part.get("name", ""))
         raw_input = part.get("input")
         tool_input: dict[str, object] = raw_input if isinstance(raw_input, dict) else {}
-        return _tool_entry(name, tool_input, at)
+        return _tool_entry(name, tool_input, at, _text_or_none(part.get("id")))
     if part_type == "tool_result":
         content = part.get("content")
         return ChatEntry(
-            kind=EntryKind.TOOL_RESULT, text=_result_text(content), at=at, images=_images(content)
+            kind=EntryKind.TOOL_RESULT,
+            text=_result_text(content),
+            at=at,
+            tool_use_id=_text_or_none(part.get("tool_use_id")),
+            images=_images(content),
         )
     return None
 
@@ -470,6 +483,8 @@ class ClaudeSdkAgent:
             setting_sources=["user", "project", "local"],
             # The CLI echoes each message as it picks it up: how a queued one leaves the queue.
             extra_args={"replay-user-messages": None},
+            # Text as it is written, not only each finished block.
+            include_partial_messages=True,
         )
         if self._host is None:
             client = ClaudeSDKClient(options)
@@ -542,9 +557,34 @@ class ClaudeSdkAgent:
             if turn.state != "running":
                 await turn.end(session_id, listener)
             return ""
-        if isinstance(message, AssistantMessage) and (tokens := turn.count(message)) is not None:
-            await listener.on_tokens(session_id, tokens)
+        if isinstance(message, StreamEvent):
+            await self._dispatch_stream(session_id, message, listener, turn)
+            return last_text
+        if isinstance(message, AssistantMessage):
+            tokens = turn.count(message.message_id, message.usage)
+            if tokens is not None:
+                await listener.on_tokens(session_id, tokens)
         return await self._dispatch_chat(session_id, message, last_text, listener)
+
+    async def _dispatch_stream(
+        self, session_id: str, message: StreamEvent, listener: AgentListener, turn: "Turn"
+    ) -> None:
+        # A subagent writes to whoever called it, not to the person.
+        if message.parent_tool_use_id is not None:
+            return
+        event = message.event
+        kind = event.get("type")
+        if kind == "message_start":
+            turn.message_id = event.get("message", {}).get("id")
+        elif kind == "message_delta":
+            # The only event with the message's real output count.
+            tokens = turn.count(turn.message_id, event.get("usage"))
+            if tokens is not None:
+                await listener.on_tokens(session_id, tokens)
+        elif kind == "content_block_start" and event.get("content_block", {}).get("type") == "text":
+            await listener.on_text(session_id, event["content_block"].get("text", ""), True)
+        elif kind == "content_block_delta" and event.get("delta", {}).get("type") == "text_delta":
+            await listener.on_text(session_id, event["delta"].get("text", ""), False)
 
     async def _dispatch_chat(
         self, session_id: str, message: object, last_text: str, listener: AgentListener
@@ -642,15 +682,17 @@ class Turn:
         self.result: tuple[str, str] | None = None
         # Output tokens per API message: each of its content blocks repeats the running count.
         self.tokens: dict[str, int] = {}
+        # The API message being streamed: its closing usage does not repeat the id.
+        self.message_id: str | None = None
 
-    def count(self, message: AssistantMessage) -> int | None:
+    def count(self, message_id: str | None, usage: Mapping[str, Any] | None) -> int | None:
         """The turn's output tokens so far, None when this message adds nothing new."""
-        output = (message.usage or {}).get("output_tokens")
-        if not isinstance(output, int) or message.message_id is None:
+        output = (usage or {}).get("output_tokens")
+        if not isinstance(output, int) or message_id is None:
             return None
-        if self.tokens.get(message.message_id, 0) >= output:
+        if self.tokens.get(message_id, 0) >= output:
             return None
-        self.tokens[message.message_id] = output
+        self.tokens[message_id] = output
         return sum(self.tokens.values())
 
     async def end(self, session_id: str, listener: AgentListener) -> None:

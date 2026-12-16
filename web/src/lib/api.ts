@@ -90,6 +90,8 @@ export type ChatEntry = {
   text: string
   at: string
   tool: string | null
+  // Pairs a tool with its result: parallel ones finish out of order.
+  tool_use_id?: string | null
   // A tool's raw input (command, path); text says what it does in words.
   detail?: string | null
   // Attached by the person, or read by a tool (a screenshot).
@@ -102,6 +104,9 @@ export type ChatEntry = {
 export type CommandRun = { id: string; running: boolean; exit_code: number | null; stopped: boolean }
 
 export type SessionEvent = { session: Session; entry: ChatEntry | null }
+
+// A piece of the message being written; start replaces what came before.
+export type TextEvent = { session_id: string; text: string; start: boolean }
 
 export type ApiErrorCode =
   | "session_not_found"

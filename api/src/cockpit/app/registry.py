@@ -3,7 +3,7 @@ import contextlib
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 
@@ -36,6 +36,7 @@ from cockpit.core.models import (
     QueuedMessage,
     Session,
     SessionStatus,
+    TaskKind,
     Upload,
 )
 from cockpit.core.ports import (
@@ -55,11 +56,22 @@ _ACTIVITY_LIMIT = 120
 _OUTPUT_LIMIT = 30_000
 # A chatty command would flood the event stream: its output goes out at most this often.
 _OUTPUT_EVERY_SECONDS = 0.25
+# With a message queued, a command may hold the turn this long before it goes to the background.
+_HOLD_LIMIT = timedelta(seconds=5)
+_HOLD_CHECK_SECONDS = 1.0
 
 
 class SessionEvent(BaseModel):
     session: Session
     entry: ChatEntry | None = None
+
+
+class TextEvent(BaseModel):
+    """A piece of the message being written; start replaces what came before."""
+
+    session_id: str
+    text: str
+    start: bool
 
 
 class _Link:
@@ -123,6 +135,10 @@ class _Link:
         if self._current():
             await self._registry.on_tokens(session_id, tokens)
 
+    async def on_text(self, session_id: str, text: str, start: bool) -> None:
+        if self._current():
+            await self._registry.on_text(session_id, text, start)
+
 
 def _decision(pending: PermissionRequest, allow: bool, remember: bool) -> PermissionDecision:
     if not allow:
@@ -157,6 +173,7 @@ class SessionRegistry:
         self._carried: dict[str, list[ChatEntry]] = {}
         self._notifier = notifier
         self._notifying: set[asyncio.Task[None]] = set()
+        self._making_room: set[asyncio.Task[None]] = set()
         self._store = store
         self._now = now
         self._sessions = {s.id: s for s in store.load()}
@@ -169,7 +186,9 @@ class SessionRegistry:
         self._entries: dict[str, list[ChatEntry]] = {}
         # A queued message's entry, with its images, until the CLI picks it up.
         self._queued: dict[str, ChatEntry] = {}
-        self._subscribers: list[asyncio.Queue[SessionEvent]] = []
+        # The message each session is writing now, for a page that opens in the middle of it.
+        self._writing: dict[str, str] = {}
+        self._subscribers: list[asyncio.Queue[SessionEvent | TextEvent]] = []
         self._alive = self._recover(alive)
 
     def _recover(self, alive: Collection[str]) -> set[str]:
@@ -237,12 +256,14 @@ class SessionRegistry:
             )
         return list(self._entries[session_id])
 
-    def subscribe(self) -> asyncio.Queue[SessionEvent]:
-        queue: asyncio.Queue[SessionEvent] = asyncio.Queue()
+    def subscribe(self) -> asyncio.Queue[SessionEvent | TextEvent]:
+        queue: asyncio.Queue[SessionEvent | TextEvent] = asyncio.Queue()
+        for session_id, text in self._writing.items():
+            queue.put_nowait(TextEvent(session_id=session_id, text=text, start=True))
         self._subscribers.append(queue)
         return queue
 
-    def unsubscribe(self, queue: asyncio.Queue[SessionEvent]) -> None:
+    def unsubscribe(self, queue: asyncio.Queue[SessionEvent | TextEvent]) -> None:
         if queue in self._subscribers:
             self._subscribers.remove(queue)
 
@@ -265,6 +286,8 @@ class SessionRegistry:
         files: Sequence[Upload] = (),
     ) -> Session:
         saved = self._save_files(session.id, files)
+        # The first prompt is a turn too.
+        session.turn_started_at = self._now()
         self._sessions[session.id] = session
         self._entries[session.id] = []
         entry = ChatEntry(
@@ -310,7 +333,8 @@ class SessionRegistry:
         # A queued message enters the conversation when the CLI picks it up (on_message_taken).
         # Like the terminal: what `!commands` printed reaches Claude with the next message.
         ran = self._ran.pop(session_id, [])
-        if session.start_turn(message, self._now(), urgent=now):
+        queued = session.start_turn(message, self._now(), urgent=now)
+        if queued:
             self._queued[message.id] = entry
             self._carried[message.id] = ran
         else:
@@ -320,7 +344,44 @@ class SessionRegistry:
         if not await self._deliver(session, message.id, said, images, now):
             self._carried.pop(message.id, None)
             self._keep_runs(session_id, ran)
+        elif queued and not now:
+            task = asyncio.create_task(self._make_room(session, message.id))
+            self._making_room.add(task)
+            task.add_done_callback(self._making_room.discard)
         return session
+
+    async def _make_room(self, session: Session, message_id: str) -> None:
+        """The CLI takes a queued message only between tools, so a long command would hold it for
+        minutes: the command goes on in the background and the message is read now."""
+        while True:
+            await asyncio.sleep(_HOLD_CHECK_SECONDS)
+            handle = self._handles.get(session.id)
+            if handle is None or all(m.id != message_id for m in session.queue):
+                return
+            if not self._held_by_command(session):
+                continue
+            try:
+                await handle.background()
+            except Exception:
+                # Only a shortcut: the message still goes when the command ends.
+                logger.warning("session %s kept its command in front", session.id, exc_info=True)
+                return
+
+    def _held_by_command(self, session: Session) -> bool:
+        # The request moves subagents' commands too, and those die when their subagent ends.
+        if session.pending or any(t.kind is TaskKind.AGENT for t in session.tasks):
+            return False
+        started = session.turn_started_at
+        turn = [e for e in self._entries.get(session.id, []) if started and e.at >= started]
+        done = {e.tool_use_id for e in turn if e.kind is EntryKind.TOOL_RESULT}
+        limit = self._now() - _HOLD_LIMIT
+        return any(
+            e.kind is EntryKind.TOOL_USE
+            and e.tool == "Bash"
+            and e.tool_use_id not in done
+            and e.at <= limit
+            for e in turn
+        )
 
     def _keep_runs(self, session_id: str, ran: list[ChatEntry]) -> None:
         if ran:
@@ -558,6 +619,8 @@ class SessionRegistry:
         if session is None:
             return
         self._append(session, entry)
+        if entry.kind is EntryKind.ASSISTANT:
+            self._writing.pop(session_id, None)
         if entry.kind in (EntryKind.ASSISTANT, EntryKind.TOOL_USE):
             session.touch(entry.text[:_ACTIVITY_LIMIT], entry.at)
             session.work(entry.at)
@@ -608,6 +671,15 @@ class SessionRegistry:
             return
         session.turn_tokens = tokens
         self._publish(session)
+
+    async def on_text(self, session_id: str, text: str, start: bool) -> None:
+        # After an API restart the first pieces are gone: the finished message brings it all.
+        if session_id not in self._sessions or not (start or session_id in self._writing):
+            return
+        self._writing[session_id] = text if start else self._writing[session_id] + text
+        event = TextEvent(session_id=session_id, text=text, start=start)
+        for queue in self._subscribers:
+            queue.put_nowait(event)
 
     async def change_mode(self, session_id: str, mode: PermissionMode) -> Session:
         session = self.get(session_id)
@@ -665,6 +737,7 @@ class SessionRegistry:
         session = self._sessions.get(session_id)
         if session is None:
             return
+        self._writing.pop(session_id, None)
         self._flush_queue(session)
         handed_back = session.end_turn(
             claude_session_id, summary[:_ACTIVITY_LIMIT] or "Terminou. Sua vez.", self._now()
@@ -763,6 +836,7 @@ class SessionRegistry:
 
     def _detach(self, session_id: str) -> AgentHandle | None:
         self._links.pop(session_id, None)
+        self._writing.pop(session_id, None)
         return self._handles.pop(session_id, None)
 
     async def _close(self, handle: AgentHandle | None) -> None:

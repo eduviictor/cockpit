@@ -13,6 +13,7 @@ import type { Account, Session, SessionStatus } from "@/lib/api"
 import { accountLabel } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useWriting } from "@/hooks/use-sessions"
 import { formatCount, formatElapsed, formatWaited, minutesSince } from "@/lib/format"
 
 export const statusLabel: Record<SessionStatus, string> = {
@@ -199,7 +200,17 @@ export function stalledFor(session: Session, now: number): number | null {
 export const stalledText = (minutes: number) => `Sem novidade há ${minutes} min`
 
 // The terminal's status line: what the turn is doing, for how long, and how much it wrote.
-export function TurnStatus({ session, onBackground }: { session: Session; onBackground?: () => Promise<void> }) {
+export function TurnStatus({
+  session,
+  thinking,
+  onBackground,
+}: {
+  session: Session
+  // Nothing running: Claude has the results, or the message, and has not written yet.
+  thinking: boolean
+  onBackground?: () => Promise<void>
+}) {
+  const writing = useWriting(session.id).trim() !== ""
   const [now, setNow] = useState(() => Date.now())
   const [moving, setMoving] = useState(false)
   const mobile = useIsMobile()
@@ -219,7 +230,13 @@ export function TurnStatus({ session, onBackground }: { session: Session; onBack
       />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
         {/* On the phone the card just above already names the action. */}
-        {session.last_activity ? (mobile ? "Trabalhando" : session.last_activity) : "Pensando…"}
+        {writing
+          ? "Escrevendo…"
+          : thinking || !session.last_activity
+            ? "Pensando…"
+            : mobile
+              ? "Trabalhando"
+              : session.last_activity}
       </span>
       {session.turn_started_at && (
         <span className="shrink-0 tabular-nums">{formatElapsed(session.turn_started_at, now)}</span>
