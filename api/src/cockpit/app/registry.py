@@ -365,7 +365,8 @@ class SessionRegistry:
             except Exception:
                 # Only a shortcut: the message still goes when the command ends.
                 logger.warning("session %s kept its command in front", session.id, exc_info=True)
-                return
+            # Once per message: asking again could move the next command too.
+            return
 
     def _held_by_command(self, session: Session) -> bool:
         # The request moves subagents' commands too, and those die when their subagent ends.
@@ -378,6 +379,7 @@ class SessionRegistry:
         return any(
             e.kind is EntryKind.TOOL_USE
             and e.tool == "Bash"
+            and e.tool_use_id is not None
             and e.tool_use_id not in done
             and e.at <= limit
             for e in turn

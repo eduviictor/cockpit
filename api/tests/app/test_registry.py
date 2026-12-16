@@ -869,12 +869,12 @@ class TestSettings:
     @pytest.mark.parametrize(
         ("age", "tool", "result", "agent_task", "expected"),
         [
-            (6, "Bash", False, False, True),
-            (4, "Bash", False, False, False),
-            (6, "Read", False, False, False),
-            (6, "Bash", True, False, False),
+            (6, "Bash", False, False, 1),
+            (4, "Bash", False, False, 0),
+            (6, "Read", False, False, 0),
+            (6, "Bash", True, False, 0),
             # Its own commands would die with it.
-            (6, "Bash", False, True, False),
+            (6, "Bash", False, True, 0),
         ],
     )
     def test_should_free_the_turn_for_a_queued_message_held_by_a_long_command(
@@ -885,13 +885,13 @@ class TestSettings:
         tool: str,
         result: bool,
         agent_task: bool,
-        expected: bool,
+        expected: int,
     ) -> None:
         monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
         clock = [NOW]
         sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: clock[0])
 
-        async def scenario() -> tuple[bool, int]:
+        async def scenario() -> tuple[int, int]:
             await waiting(sut, "a")
             await sut.send("a", "roda")
             link = agent.listeners[-1]
@@ -907,7 +907,7 @@ class TestSettings:
             await sut.send("a", "tudo bem?")
             await asyncio.sleep(0.02)
             handle = agent.handles[0]
-            freed = handle.backgrounds > 0
+            freed = handle.backgrounds
             await link.on_message_taken("a", handle.ids[1])
             await asyncio.sleep(0.01)
             return freed, len(sut._making_room)
@@ -917,6 +917,35 @@ class TestSettings:
     def test_should_time_the_first_turn_too(self, agent: FakeAgent) -> None:
         sut = SessionRegistry(agent, InMemoryStore(), lambda: NOW)
         assert run(sut.start(saved("a", claude=None), "oi")).turn_started_at == NOW
+
+    @pytest.mark.parametrize("case", ["urgent", "asking", "paused"])
+    def test_should_keep_the_command_in_front_when_freeing_it_would_not_help(
+        self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch, case: str
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        monkeypatch.setattr("cockpit.app.registry._HOLD_LIMIT", timedelta(0))
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: NOW)
+
+        async def scenario() -> tuple[int, int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            use = ChatEntry(
+                kind=EntryKind.TOOL_USE, text="x", at=NOW, tool="Bash", tool_use_id="t1"
+            )
+            await agent.listeners[-1].on_entry("a", use)
+            await sut.send("a", "tudo bem?", now=case == "urgent")
+            question = await asking(agent, "a", "ls") if case == "asking" else None
+            if case == "paused":
+                await sut.pause("a")
+            await asyncio.sleep(0.02)
+            backgrounds = agent.handles[0].backgrounds
+            if question is not None:
+                await sut.pause("a")
+                await question
+                await asyncio.sleep(0.01)
+            return backgrounds, len(sut._making_room)
+
+        assert run(scenario()) == (0, 0)
 
     def test_should_leave_the_message_queued_when_the_cli_refuses_the_background(
         self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch
