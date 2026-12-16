@@ -335,6 +335,15 @@ async def _one(message: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
     yield message
 
 
+def _written(event: Mapping[str, Any]) -> tuple[str, bool] | None:
+    """The text in a stream event, and whether it starts a message; None for any other event."""
+    if event["type"] == "content_block_start" and event["content_block"]["type"] == "text":
+        return event["content_block"]["text"], True
+    if event["type"] == "content_block_delta" and event["delta"]["type"] == "text_delta":
+        return event["delta"]["text"], False
+    return None
+
+
 class ClaudeSdkHandle:
     def __init__(
         self, client: ClaudeSDKClient, stop: Callable[[], Awaitable[None]] | None = None
@@ -573,18 +582,15 @@ class ClaudeSdkAgent:
         if message.parent_tool_use_id is not None:
             return
         event = message.event
-        kind = event.get("type")
-        if kind == "message_start":
-            turn.message_id = event.get("message", {}).get("id")
-        elif kind == "message_delta":
+        if event["type"] == "message_start":
+            turn.message_id = event["message"]["id"]
+        elif event["type"] == "message_delta":
             # The only event with the message's real output count.
             tokens = turn.count(turn.message_id, event.get("usage"))
             if tokens is not None:
                 await listener.on_tokens(session_id, tokens)
-        elif kind == "content_block_start" and event.get("content_block", {}).get("type") == "text":
-            await listener.on_text(session_id, event["content_block"].get("text", ""), True)
-        elif kind == "content_block_delta" and event.get("delta", {}).get("type") == "text_delta":
-            await listener.on_text(session_id, event["delta"].get("text", ""), False)
+        elif (piece := _written(event)) is not None:
+            await listener.on_text(session_id, *piece)
 
     async def _dispatch_chat(
         self, session_id: str, message: object, last_text: str, listener: AgentListener

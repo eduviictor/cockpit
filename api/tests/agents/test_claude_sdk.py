@@ -277,6 +277,19 @@ def reset_clients() -> None:
     FakeClient.instances = []
 
 
+class TestToolPairing:
+    @pytest.mark.parametrize(("raw", "expected"), [("toolu_1", "toolu_1"), (7, None)])
+    def test_should_keep_the_id_that_pairs_a_saved_tool_with_its_result(
+        self, raw: object, expected: str | None
+    ) -> None:
+        use = _entry_from_part({"type": "tool_use", "name": "Bash", "id": raw}, EntryKind.USER, NOW)
+        result = _entry_from_part({"type": "tool_result", "tool_use_id": raw}, EntryKind.USER, NOW)
+
+        assert use is not None
+        assert result is not None
+        assert (use.tool_use_id, result.tool_use_id) == (expected, expected)
+
+
 class TestConfigEnv:
     def test_should_point_work_account_at_its_config_dir(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1333,7 +1346,11 @@ class TestClaudeSdkAgent:
         ):
             self.dispatch(sut, message, "", listener, turn)
 
-        assert [e[2] for e in listener.events if e[0] == "tokens"] == [2, 440, 500]
+        assert [e for e in listener.events if e[0] == "tokens"] == [
+            ("tokens", "s1", 2),
+            ("tokens", "s1", 440),
+            ("tokens", "s1", 500),
+        ]
 
     def test_should_hold_the_result_until_the_cli_goes_idle(
         self, sut: ClaudeSdkAgent, listener: FakeListener

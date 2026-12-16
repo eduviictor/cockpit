@@ -146,6 +146,13 @@ def _decision(pending: PermissionRequest, allow: bool, remember: bool) -> Permis
     return PermissionDecision(allow=True, remember=remember and bool(pending.rules))
 
 
+def _unfinished(entries: Sequence[ChatEntry]) -> list[ChatEntry]:
+    """Tools without a result yet."""
+    done = {e.tool_use_id for e in entries if e.kind is EntryKind.TOOL_RESULT}
+    uses = [e for e in entries if e.kind is EntryKind.TOOL_USE and e.tool_use_id]
+    return [e for e in uses if e.tool_use_id not in done]
+
+
 def _idle(session: Session) -> bool:
     return session.status is SessionStatus.WAITING and session.pending is None
 
@@ -369,21 +376,14 @@ class SessionRegistry:
             return
 
     def _held_by_command(self, session: Session) -> bool:
-        # The request moves subagents' commands too, and those die when their subagent ends.
-        if session.pending or any(t.kind is TaskKind.AGENT for t in session.tasks):
-            return False
         started = session.turn_started_at
-        turn = [e for e in self._entries.get(session.id, []) if started and e.at >= started]
-        done = {e.tool_use_id for e in turn if e.kind is EntryKind.TOOL_RESULT}
+        # The request moves subagents' commands too, and those die when their subagent ends.
+        agents = any(t.kind is TaskKind.AGENT for t in session.tasks)
+        if started is None or session.pending or agents:
+            return False
         limit = self._now() - _HOLD_LIMIT
-        return any(
-            e.kind is EntryKind.TOOL_USE
-            and e.tool == "Bash"
-            and e.tool_use_id is not None
-            and e.tool_use_id not in done
-            and e.at <= limit
-            for e in turn
-        )
+        running = _unfinished(self.conversation(session.id))
+        return any(e.tool == "Bash" and started <= e.at <= limit for e in running)
 
     def _keep_runs(self, session_id: str, ran: list[ChatEntry]) -> None:
         if ran:

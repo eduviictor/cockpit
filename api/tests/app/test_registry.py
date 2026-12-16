@@ -918,6 +918,29 @@ class TestSettings:
         sut = SessionRegistry(agent, InMemoryStore(), lambda: NOW)
         assert run(sut.start(saved("a", claude=None), "oi")).turn_started_at == NOW
 
+    def test_should_wait_for_a_command_to_become_long_before_freeing_the_turn(
+        self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        clock = [NOW]
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: clock[0])
+
+        async def scenario() -> tuple[int, int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            use = ChatEntry(
+                kind=EntryKind.TOOL_USE, text="x", at=NOW, tool="Bash", tool_use_id="t1"
+            )
+            await agent.listeners[-1].on_entry("a", use)
+            await sut.send("a", "tudo bem?")
+            await asyncio.sleep(0.02)
+            early = agent.handles[0].backgrounds
+            clock[0] = NOW + timedelta(seconds=5)
+            await asyncio.sleep(0.02)
+            return early, agent.handles[0].backgrounds
+
+        assert run(scenario()) == (0, 1)
+
     @pytest.mark.parametrize("case", ["urgent", "asking", "paused"])
     def test_should_keep_the_command_in_front_when_freeing_it_would_not_help(
         self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch, case: str
@@ -948,7 +971,10 @@ class TestSettings:
         assert run(scenario()) == (0, 0)
 
     def test_should_leave_the_message_queued_when_the_cli_refuses_the_background(
-        self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch
+        self,
+        agent: FakeAgent,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
         monkeypatch.setattr("cockpit.app.registry._HOLD_LIMIT", timedelta(0))
@@ -970,6 +996,9 @@ class TestSettings:
             return [m.text for m in sut.get("a").queue], len(sut._making_room)
 
         assert run(scenario()) == (["tudo bem?"], 0)
+        [record] = [r for r in caplog.records if "in front" in r.message]
+        assert record.message == "session a kept its command in front"
+        assert record.exc_info
 
     def test_should_refuse_the_background_without_a_live_cli(self, sut: SessionRegistry) -> None:
         async def scenario() -> None:
