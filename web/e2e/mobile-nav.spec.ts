@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { mockApi } from "./fixtures"
+import { fullBoard, mockApi, sessions, usage } from "./fixtures"
 
 const tabs = ["/", "/sessoes", "/uso", "/ajustes"]
 
@@ -49,6 +49,27 @@ test.describe("navegação no celular", () => {
     const tab = page.getByRole("navigation", { name: "Navegação" }).getByRole("link", { name: /^Painel/ })
     await expect(tab).toHaveAccessibleName(`Painel, ${waiting} esperando você`)
     expect(Number(waiting)).toBeGreaterThan(0)
+  })
+
+  test("should show the first session on the first screen of the Painel", async ({ page }) => {
+    await mockApi(page, { usage })
+    await page.goto("/")
+    await expect(page.getByRole("link", { name: /Pessoal.*5h.*sem\./ })).toHaveAttribute("href", "/uso")
+    const card = await page.getByRole("article").first().boundingBox()
+    const bar = await page.getByRole("navigation", { name: "Navegação" }).boundingBox()
+    expect((card?.y ?? 844) + 100).toBeLessThan(bar?.y ?? 0)
+  })
+
+  test("should jump to a section from its number and hide the empty ones", async ({ page }) => {
+    await mockApi(page, { list: fullBoard })
+    await page.goto("/")
+    await page.getByRole("button", { name: "Ir para Paradas" }).tap()
+    await expect(page.getByRole("heading", { name: "Paradas" })).toBeInViewport()
+    await mockApi(page, { list: sessions.filter((s) => s.id === "codex") })
+    await page.reload()
+    await expect(page.getByRole("heading", { name: "Rodando" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Esperando você" })).toBeHidden()
+    await expect(page.getByRole("button", { name: "Ir para Esperando você" })).toHaveCount(0)
   })
 
   test("should open a new session from the plus in the middle", async ({ page }) => {

@@ -1,10 +1,18 @@
 import { cn } from "cn"
 import { useEffect, useState } from "react"
-import { ArrowDownToLineIcon, LoaderCircleIcon, PauseIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react"
+import {
+  ArrowDownToLineIcon,
+  CircleHelpIcon,
+  LoaderCircleIcon,
+  PauseIcon,
+  TerminalIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
 
 import type { Account, Session, SessionStatus } from "@/lib/api"
 import { accountLabel } from "@/lib/api"
 import { Button } from "@/components/ui/button"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { formatCount, formatElapsed, formatWaited, minutesSince } from "@/lib/format"
 
 export const statusLabel: Record<SessionStatus, string> = {
@@ -66,26 +74,19 @@ export function AccountTag({ account }: { account: Account }) {
 }
 
 // The CLI compacts on its own somewhere between 80% and 90%, losing detail; warn just before.
-export const CONTEXT_FULL = 85
+export const contextFull = (percent: number | null) => percent !== null && Math.round(percent) >= 85
 
 export function ContextTag({ percent }: { percent: number | null }) {
-  if (percent === null) return null
-  const value = Math.min(100, Math.max(0, Math.round(percent)))
-  const full = value >= CONTEXT_FULL
+  // Near the limit the warning below the header says it, with the way out.
+  if (percent === null || contextFull(percent)) return null
+  const value = Math.max(0, Math.round(percent))
   const filling = value >= 70
   return (
     <span
       aria-label={`Contexto usado: ${value}%`}
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 text-xs tabular-nums",
-        full ? "text-destructive" : filling && "text-foreground",
-      )}
+      className={cn("inline-flex shrink-0 items-center gap-1.5 text-xs tabular-nums", filling && "text-foreground")}
     >
-      {full ? (
-        <TriangleAlertIcon aria-hidden className="size-3.5" />
-      ) : (
-        filling && <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-      )}
+      {filling && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
       <span aria-hidden>
         {/* The phone row has no room for the word and the bar next to the folder and account. */}
         <span className="max-sm:hidden">Contexto </span>
@@ -93,14 +94,68 @@ export function ContextTag({ percent }: { percent: number | null }) {
       </span>
       <span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-muted max-sm:hidden">
         <span
-          className={cn(
-            "block h-full rounded-full",
-            full ? "bg-destructive" : filling ? "bg-warning" : "bg-muted-foreground/40",
-          )}
+          className={cn("block h-full rounded-full", filling ? "bg-warning" : "bg-muted-foreground/40")}
           style={{ width: `${value}%` }}
         />
       </span>
     </span>
+  )
+}
+
+export function ContextWarning({
+  percent,
+  compacting,
+  onCompact,
+  className,
+}: {
+  percent: number
+  compacting: boolean
+  onCompact?: () => Promise<void>
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className={cn("border-b bg-warning/10 px-4 py-1 text-sm text-warning-foreground", className)}>
+      <div className="flex min-h-11 items-center gap-2">
+        <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
+        <span role="alert">Contexto em {Math.min(100, Math.round(percent))}%</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-11"
+          aria-label="O que isso quer dizer"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <CircleHelpIcon />
+        </Button>
+        {onCompact && (
+          <Button
+            type="button"
+            variant="outline"
+            className="ml-auto h-11 border-warning/50 md:h-8"
+            disabled={busy || compacting}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await onCompact()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {compacting ? "Compactando…" : "Compactar"}
+          </Button>
+        )}
+      </div>
+      {open && (
+        <p className="pb-2">
+          Perto do limite o Claude compacta sozinho e perde detalhe. Compacte agora ou comece outra sessão.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -147,6 +202,7 @@ export const stalledText = (minutes: number) => `Sem novidade há ${minutes} min
 export function TurnStatus({ session, onBackground }: { session: Session; onBackground?: () => Promise<void> }) {
   const [now, setNow] = useState(() => Date.now())
   const [moving, setMoving] = useState(false)
+  const mobile = useIsMobile()
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -162,7 +218,8 @@ export function TurnStatus({ session, onBackground }: { session: Session; onBack
         className="size-4 shrink-0 animate-spin text-foreground motion-reduce:animate-none"
       />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-        {session.last_activity || "Pensando…"}
+        {/* On the phone the card just above already names the action. */}
+        {session.last_activity ? (mobile ? "Trabalhando" : session.last_activity) : "Pensando…"}
       </span>
       {session.turn_started_at && (
         <span className="shrink-0 tabular-nums">{formatElapsed(session.turn_started_at, now)}</span>

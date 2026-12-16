@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { EmptyState, ErrorState } from "@/components/app/states"
 import { onEntry, onResync, useSessions } from "@/hooks/use-sessions"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useSwipeBack } from "@/hooks/use-swipe-back"
 import {
   api,
@@ -61,8 +62,9 @@ import { modes, SessionSettings } from "./session-settings"
 import { commandQuery, matchCommands, SlashCommands } from "./slash-commands"
 import {
   AccountTag,
-  CONTEXT_FULL,
+  contextFull,
   ContextTag,
+  ContextWarning,
   liveHint,
   StatusMark,
   statusLabel,
@@ -462,6 +464,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
   // A terminal session is written by another process: reload when discovery sees it change.
   const terminalStamp = session.origin === "terminal" ? session.updated_at : null
   const [resyncs, setResyncs] = useState(0)
+  const mobile = useIsMobile()
 
   useEffect(() => onResync(() => setResyncs((n) => n + 1)), [])
 
@@ -513,6 +516,10 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
   }
   // While running, a message joins the queue, as typed in the terminal.
   const canSend = isOpen && !session.pending
+  // Sent or queued: a second tap would compact twice.
+  const compacting =
+    session.queue.some((m) => m.text === "/compact") ||
+    (session.status === "running" && entries?.findLast((e) => e.kind === "user")?.text === "/compact")
   const canResume = !isOpen && !session.live_in_terminal
 
   // On a keyboard the box takes the typing: when a session opens, and from anywhere outside a field.
@@ -763,7 +770,10 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
             <ContextTag percent={session.context_percent} />
             <span
               // With the context shown the phone row cuts the folder to "c…"; the menu still names it.
-              className={cn("min-w-[7ch] truncate font-mono", session.context_percent !== null && "max-sm:hidden")}
+              className={cn(
+                "min-w-[7ch] truncate font-mono",
+                session.context_percent !== null && !contextFull(session.context_percent) && "max-sm:hidden",
+              )}
             >
               {folderName(session.cwd)}
             </span>
@@ -793,11 +803,13 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
           A sessão caiu. Retome para continuar de onde parou.
         </p>
       )}
-      {session.context_percent !== null && session.context_percent >= CONTEXT_FULL && (
-        <p role="alert" className={cn("border-b bg-destructive/10 px-4 py-3 text-sm text-destructive", column)}>
-          Contexto em {Math.round(session.context_percent)}%. Perto do limite o Claude compacta sozinho e perde detalhe.
-          Envie /compact ou comece outra sessão.
-        </p>
+      {session.context_percent !== null && contextFull(session.context_percent) && (
+        <ContextWarning
+          percent={session.context_percent}
+          compacting={compacting}
+          onCompact={canSend ? () => runCommand("/compact", false) : undefined}
+          className={column}
+        />
       )}
       {session.status === "paused" && (
         <p className={cn("border-b bg-muted px-4 py-3 text-sm text-muted-foreground", column)}>
@@ -942,7 +954,8 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
                 event.target.value = ""
               }}
             />
-            {/* Attach, mode, model, effort and commands fold behind one button: the conversation needs the room. */}
+            {/* Attach, mode, model, effort and commands fold behind one button: the conversation needs the room.
+                On the phone the session menu has the mode, model and effort. */}
             <Button
               type="button"
               variant="ghost"
@@ -951,7 +964,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
               aria-label={
                 more
                   ? "Fechar opções"
-                  : session.permission_mode === "auto"
+                  : session.permission_mode === "auto" && !mobile
                     ? "Mais opções (modo Auto ativo)"
                     : "Mais opções"
               }
@@ -960,7 +973,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
               onClick={() => setMore((v) => !v)}
             >
               <PlusIcon className={cn("transition-transform motion-reduce:transition-none", more && "rotate-45")} />
-              {!more && session.permission_mode === "auto" && (
+              {!more && !mobile && session.permission_mode === "auto" && (
                 <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warning" />
               )}
             </Button>
@@ -1050,11 +1063,11 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
                   type="button"
                   variant="outline"
                   size="icon-lg"
-                  className="size-11"
+                  className="size-11 max-md:border-destructive/50 max-md:bg-destructive/10 max-md:text-destructive"
                   aria-label="Parar"
                   onClick={interrupt}
                 >
-                  <SquareIcon />
+                  <SquareIcon className="max-md:fill-current" />
                 </Button>
               ))}
             <Button

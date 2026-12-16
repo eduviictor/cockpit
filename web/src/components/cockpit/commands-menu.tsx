@@ -84,15 +84,9 @@ export function CommandsMenu({
         }}
       >
         <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Comandos"
-            className="h-11 min-w-11 gap-1.5 whitespace-nowrap sm:h-8"
-          >
+          <Button type="button" variant="outline" size="sm" className="h-11 gap-1.5 whitespace-nowrap sm:h-8">
             <SquareSlashIcon aria-hidden />
-            <span className="max-sm:hidden">Comandos</span>
+            Comandos
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" collisionPadding={12} className="w-72">

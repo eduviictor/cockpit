@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { type Account, api, type FolderListing, type Session } from "@/lib/api"
 
 type Known = { path: string; account: Account }
@@ -39,6 +40,7 @@ export function FolderPicker({
   sessions: Session[]
   invalid?: boolean
 }) {
+  const mobile = useIsMobile()
   const known = knownFolders(sessions)
   const [browse, setBrowse] = useState<Browse | null>(null)
   const query = value.trim().toLowerCase()
@@ -71,25 +73,33 @@ export function FolderPicker({
   }, [empty, home.status])
   const shownBrowse = browse ?? (empty ? home : null)
 
+  const typed = (
+    <Input
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      aria-invalid={invalid || undefined}
+      placeholder="Ou digite o caminho"
+      autoComplete="off"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      className="font-mono placeholder:font-sans"
+      required
+    />
+  )
+
   return (
     <div className="min-w-0 space-y-2">
-      <Input
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={invalid || undefined}
-        placeholder="Ou digite o caminho"
-        autoComplete="off"
-        className="font-mono placeholder:font-sans"
-        required
-      />
+      {!mobile && typed}
       <div className="overflow-hidden rounded-md border bg-card">
         {shownBrowse === null ? (
           <>
-            <div className="max-h-44 overflow-y-auto">
+            {/* On the phone, four whole rows (52px and the lines between), never one cut in half. */}
+            <div className="max-h-44 overflow-y-auto max-md:max-h-[212px] max-md:snap-y max-md:snap-mandatory">
               <ul aria-label="Pastas com sessão" className="divide-y">
                 {shown.map((k) => (
-                  <li key={k.path}>
+                  <li key={k.path} className="snap-start">
                     <button type="button" className={row} onClick={() => onChange(k.path, k.account)}>
                       <FolderIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
@@ -124,6 +134,7 @@ export function FolderPicker({
           </div>
         )}
       </div>
+      {mobile && typed}
     </div>
   )
 }

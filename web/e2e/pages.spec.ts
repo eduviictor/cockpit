@@ -618,17 +618,38 @@ test.describe("painel", () => {
     await mockApi(page, { list: at(62) })
     await page.goto("/sessoes/webhook")
     await expect(page.getByLabel("Contexto usado: 62%")).toBeVisible()
-    await expect(page.getByText("Envie /compact")).toHaveCount(0)
+    await expect(page.getByText("Contexto em")).toHaveCount(0)
 
-    await mockApi(page, { list: at(87.4) })
+    // It rounds to the limit: one of the two must always show.
+    await mockApi(page, { list: at(84.6) })
     await page.reload()
-    await expect(page.getByLabel("Contexto usado: 87%")).toBeVisible()
-    await expect(page.getByRole("alert").filter({ hasText: "Contexto em 87%" })).toContainText("Envie /compact")
+    await expect(page.getByRole("alert").filter({ hasText: "Contexto em 85%" })).toBeVisible()
+    await expect(page.getByLabel(/Contexto usado/)).toHaveCount(0)
+    await page.getByRole("button", { name: "O que isso quer dizer" }).click()
+    await expect(page.getByText("Perto do limite o Claude compacta sozinho")).toBeVisible()
+    // A permission is pending here, so a message cannot go now.
+    await expect(page.getByRole("button", { name: "Compactar" })).toHaveCount(0)
 
     await mockApi(page, { list: at(null) })
     await page.reload()
     await expect(page.getByRole("heading", { name: "Webhook de pagamentos" })).toBeVisible()
     await expect(page.getByLabel(/Contexto usado/)).toHaveCount(0)
+  })
+
+  test("should compact once from the context warning", async ({ page }) => {
+    const full = sessions.map((s) => ({ ...s, context_percent: 91 }))
+    const api = await mockApi(page, { list: full })
+    await page.goto("/sessoes/evals")
+    await page.getByRole("button", { name: "Compactar" }).click()
+    await expect(page.getByRole("button", { name: "Compactando…" })).toBeDisabled()
+    expect(api.posts.filter((p) => p.url.endsWith("/messages")).map((p) => p.body)).toMatchObject([
+      { text: "/compact" },
+    ])
+
+    // Running, it waits in the queue: no second one until it goes.
+    await mockApi(page, { list: full.map((s) => ({ ...s, queue: [{ id: "q1", text: "/compact" }] })) })
+    await page.goto("/sessoes/codex")
+    await expect(page.getByRole("button", { name: "Compactando…" })).toBeDisabled()
   })
 
   test("should allow a command for the rest of the session", async ({ page }) => {

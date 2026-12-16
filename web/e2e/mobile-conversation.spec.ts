@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test"
 
-import { mockApi } from "./fixtures"
+import { fullBoard, mockApi, sessions } from "./fixtures"
 
 async function bottomEdge(locator: Locator) {
   const box = await locator.boundingBox()
@@ -58,6 +58,34 @@ test.describe("conversa no celular", () => {
     expect(api.posts.filter((p) => /\/(model|mode)$/.test(p.url))).toEqual([])
   })
 
+  test("should change the effort from the menu and say what the mode does", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/sessoes/evals")
+    await page.getByRole("button", { name: "Mais ações" }).tap()
+    await expect(page.getByText("Pergunta antes de editar ou rodar comandos")).toBeVisible()
+    await page.getByRole("radiogroup", { name: "Esforço" }).getByRole("radio", { name: "Extra alto" }).tap()
+    await expect
+      .poll(() => api.posts.filter((p) => p.url.endsWith("/effort")).map((p) => p.body))
+      .toEqual([{ effort: "xhigh" }])
+  })
+
+  test("should keep only what goes with the message behind the plus", async ({ page }) => {
+    await mockApi(page, { list: sessions.map((s) => (s.id === "evals" ? { ...s, permission_mode: "auto" } : s)) })
+    await page.goto("/sessoes/evals")
+    await expect(page.getByRole("button", { name: "Mais ações (modo Auto ativo)" })).toBeVisible()
+    await page.getByRole("button", { name: "Mais opções", exact: true }).tap()
+    const attach = await page.getByRole("button", { name: "Anexar arquivo" }).boundingBox()
+    const commands = await page.getByRole("button", { name: "Comandos" }).boundingBox()
+    expect(commands?.y).toBe(attach?.y)
+    await expect(page.getByRole("button", { name: /^(Modo|Modelo|Esforço)/ })).toHaveCount(0)
+  })
+
+  test("should not repeat the running action in the status line", async ({ page }) => {
+    await mockApi(page)
+    await page.goto("/sessoes/codex")
+    await expect(page.getByLabel("Trabalhando")).toHaveText(/^Trabalhando\s*1m 12s/)
+  })
+
   test("should archive from the sheet", async ({ page }) => {
     const api = await mockApi(page)
     await page.goto("/sessoes/webhook")
@@ -74,6 +102,23 @@ test.describe("conversa no celular", () => {
     const sheet = page.getByRole("dialog", { name: "Nova sessão" })
     await expect(sheet.getByRole("button", { name: "Criar sessão" })).toBeVisible()
     await expect.poll(() => bottomEdge(sheet)).toBe(844)
+  })
+
+  test("should open the new session form without the keyboard, on whole folder rows", async ({ page }) => {
+    await mockApi(page, { list: fullBoard })
+    await page.goto("/")
+    await page.getByRole("button", { name: "Nova sessão" }).last().tap()
+    const sheet = page.getByRole("dialog", { name: "Nova sessão" })
+    await expect(sheet).toBeFocused()
+    const path = sheet.getByRole("textbox", { name: "Pasta" })
+    await expect(path).toHaveAttribute("autocapitalize", "none")
+    const list = sheet.getByRole("list", { name: "Pastas com sessão" })
+    const [frame, fourth] = await Promise.all([
+      list.locator("..").boundingBox(),
+      list.getByRole("listitem").nth(3).boundingBox(),
+    ])
+    expect((fourth?.y ?? 0) + (fourth?.height ?? 0)).toBeCloseTo((frame?.y ?? 0) + (frame?.height ?? 0), 0)
+    expect((await path.boundingBox())?.y ?? 0).toBeGreaterThan(await bottomEdge(list.locator("..")))
   })
 
   test("should float the permission request above the message box", async ({ page }) => {

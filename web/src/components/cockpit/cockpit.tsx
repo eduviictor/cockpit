@@ -24,12 +24,14 @@ export const columns = [
   {
     key: "waiting",
     title: "Esperando você",
+    short: "Esperando",
     empty: "Nada esperando você.",
     pick: needsAttention,
   },
   {
     key: "running",
     title: "Rodando",
+    short: "Rodando",
     empty: "Nenhuma sessão rodando.",
     pick: (s: Session) => markStatus(s) === "running",
   },
@@ -37,12 +39,14 @@ export const columns = [
     key: "paused",
     // Done for now: read and waiting for a next ask, or paused.
     title: "Paradas",
+    short: "Paradas",
     empty: "Nenhuma parada.",
     pick: (s: Session) => ours(s) && markStatus(s) !== "running" && (s.seen || s.status === "paused"),
   },
   {
     key: "terminal",
     title: "No terminal",
+    short: "Terminal",
     empty: "",
     pick: (s: Session) => !ours(s),
   },
@@ -70,20 +74,27 @@ function Board({
   const openInTerminal = counts[3].filter((s) => s.live_in_terminal).length
   return (
     <>
-      <section
-        aria-label="Resumo"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4"
-      >
+      <section aria-label="Resumo" className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border bg-border">
         {columns.map((column, index) => (
-          <div key={column.key} className="bg-card">
-            <div className={cn("h-full p-4 sm:p-5", index === 0 && waiting > 0 && "bg-warning/10")}>
-              <p className="text-sm text-muted-foreground">
-                {column.key === "terminal" ? "Abertas no terminal" : column.title}
+          <div key={column.key} className="relative bg-card">
+            {/* On the phone the number sits over its label, in one low row. */}
+            <div
+              className={cn(
+                "flex h-full flex-col p-5 max-md:flex-col-reverse max-md:justify-end max-md:px-2.5 max-md:py-2",
+                index === 0 && waiting > 0 && "bg-warning/10",
+              )}
+            >
+              <p className="text-sm text-muted-foreground max-md:truncate max-md:text-xs">
+                <span className="md:hidden">{column.short}</span>
+                <span className="max-md:hidden">
+                  {column.key === "terminal" ? "Abertas no terminal" : column.title}
+                </span>
               </p>
               <p
                 className={cn(
                   "font-heading tabular-nums",
-                  index === 0 ? "text-5xl sm:text-6xl" : "text-3xl sm:text-4xl",
+                  "max-md:text-2xl",
+                  index === 0 ? "text-6xl" : "text-4xl",
                   index === 0 && waiting > 0 && "text-warning-foreground",
                   column.key === "terminal" && openInTerminal === 0 && "text-muted-foreground",
                 )}
@@ -91,9 +102,19 @@ function Board({
                 {column.key === "terminal" ? openInTerminal : counts[index].length}
               </p>
               {column.key === "terminal" && (
-                <p className="text-xs text-muted-foreground tabular-nums">{counts[index].length} recentes</p>
+                <p className="text-xs text-muted-foreground tabular-nums max-md:hidden">
+                  {counts[index].length} recentes
+                </p>
               )}
             </div>
+            {!results && counts[index].length > 0 && (
+              <button
+                type="button"
+                className="absolute inset-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset md:hidden"
+                aria-label={`Ir para ${column.title}`}
+                onClick={() => document.getElementById(`col-${column.key}`)?.scrollIntoView()}
+              />
+            )}
           </div>
         ))}
       </section>
@@ -103,8 +124,15 @@ function Board({
         <>
           <div className="grid gap-6 md:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))]">
             {columns.map((column, index) => (
-              <section key={column.key} aria-labelledby={`col-${column.key}`} className="min-w-0 space-y-3">
-                <h2 id={`col-${column.key}`} className="text-lg font-semibold">
+              <section
+                key={column.key}
+                aria-labelledby={`col-${column.key}`}
+                className={cn("min-w-0 space-y-3", counts[index].length === 0 && "max-md:hidden")}
+              >
+                <h2
+                  id={`col-${column.key}`}
+                  className="scroll-mt-[calc(1rem+env(safe-area-inset-top))] text-lg font-semibold"
+                >
                   {column.title}
                 </h2>
                 {column.key === "terminal" ? (
@@ -225,7 +253,7 @@ export function Cockpit() {
 
   return (
     <AppShell sessions={sessions} onChange={apply} creating={creating} onCreatingChange={setCreating}>
-      <div className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 sm:px-8">
+      <div className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 max-md:space-y-4 max-md:py-4 sm:px-8">
         <header className="flex flex-wrap items-center gap-3">
           <BrandMark className="w-full md:hidden" />
           <h1 className="text-2xl font-semibold max-md:text-[34px] max-md:leading-tight sm:text-3xl">Painel</h1>

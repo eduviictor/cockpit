@@ -126,6 +126,12 @@ const views = [
   { name: "conversa-contexto-62", route: "/sessoes/webhook", list: withContext(62) },
   { name: "conversa-contexto-75", route: "/sessoes/webhook", list: withContext(75) },
   { name: "conversa-contexto-90", route: "/sessoes/webhook", list: withContext(90) },
+  {
+    name: "conversa-compactar",
+    route: "/sessoes/evals",
+    list: sessions.map((s) => ({ ...s, context_percent: 91 })),
+    clicks: ["O que isso quer dizer"],
+  },
   { name: "conversa-sempre-varias", route: "/sessoes/webhook", list: manyRules },
   { name: "conversa-sempre-longa", route: "/sessoes/webhook", list: longRule },
   {
@@ -294,9 +300,12 @@ function shoot(width: number) {
         // The phone has no side menu: what lived in it is the Sessões and Ajustes screens.
         const phoneMenu = "menu" in view && width < 768
         await page.goto(phoneMenu ? ("sideSearch" in view ? "/sessoes" : "/ajustes") : view.route)
-        if ("expand" in view && /^(Modo|Modelo|Esforço|Comandos)/.test(view.expand ?? ""))
+        // On the phone the session menu holds the mode, model and effort.
+        const inMenu = width < 768 && "expand" in view && /^(Modo|Modelo|Esforço)/.test(view.expand ?? "")
+        if (inMenu) await page.getByRole("button", { name: /^Mais ações/ }).click()
+        else if ("expand" in view && /^(Modo|Modelo|Esforço|Comandos)/.test(view.expand ?? ""))
           await page.getByRole("button", { name: /^Mais opções/ }).click()
-        if ("expand" in view)
+        if ("expand" in view && !inMenu)
           await page
             .getByRole("button", { name: view.expand })
             .or(page.getByRole("radio", { name: view.expand }))

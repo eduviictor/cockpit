@@ -31,7 +31,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { api, ApiError, type Session } from "@/lib/api"
 
 import { ChangesSheet } from "./changes-sheet"
-import { models, modes, useSettingChanges } from "./session-settings"
+import { efforts, models, modes, useSettingChanges } from "./session-settings"
 import { liveHint } from "./status"
 
 const TITLE_LIMIT = 60
@@ -45,11 +45,13 @@ function Segmented({
   label,
   options,
   value,
+  hint,
   onSelect,
 }: {
   label: string
-  options: { value: string; label: string }[]
+  options: { value: string; label: string; short?: string }[]
   value: string
+  hint?: string
   onSelect: (value: string) => void
 }) {
   return (
@@ -58,13 +60,17 @@ function Segmented({
       <div
         role="radiogroup"
         aria-label={label}
-        className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-muted p-0.5"
+        className={cn(
+          "grid gap-0.5 rounded-xl bg-muted p-0.5",
+          options.length > 4 ? "grid-cols-3" : "auto-cols-fr grid-flow-col",
+        )}
       >
         {options.map((option) => (
           <button
             key={option.value}
             type="button"
             role="radio"
+            aria-label={option.label}
             aria-checked={value === option.value}
             onClick={() => onSelect(option.value)}
             className={cn(
@@ -72,10 +78,11 @@ function Segmented({
               value === option.value && "bg-card font-semibold text-foreground shadow-xs",
             )}
           >
-            {option.label}
+            {option.short ?? option.label}
           </button>
         ))}
       </div>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -117,7 +124,8 @@ export function SessionMenu({
   const [sheet, setSheet] = useState(false)
   const mobile = useIsMobile()
 
-  const { changeMode, changeModel } = useSettingChanges(session, onChange)
+  const auto = session.permission_mode === "auto"
+  const { mode, changeMode, changeModel, changeEffort } = useSettingChanges(session, onChange)
 
   async function archive(archived: boolean) {
     try {
@@ -150,19 +158,20 @@ export function SessionMenu({
         <Button
           variant="ghost"
           size="icon"
-          className="size-11 shrink-0"
-          aria-label="Mais ações"
+          className="relative size-11 shrink-0"
+          aria-label={auto ? "Mais ações (modo Auto ativo)" : "Mais ações"}
           onClick={() => setSheet(true)}
         >
           <EllipsisIcon />
+          {auto && <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warning" />}
         </Button>
         <Sheet open={sheet} onOpenChange={setSheet}>
           <SheetContent
             side="bottom"
             showCloseButton={false}
-            className="gap-4 rounded-t-3xl px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+            className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-t-3xl px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
           >
-            <div aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-border" />
+            <div aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-border" />
             <SheetHeader className="p-0">
               <SheetTitle className="truncate text-lg">{session.title}</SheetTitle>
               <SheetDescription className="truncate font-mono text-xs">{session.cwd}</SheetDescription>
@@ -171,6 +180,7 @@ export function SessionMenu({
               label="Modo"
               options={modes}
               value={session.permission_mode}
+              hint={mode.hint}
               onSelect={(value) => void changeMode(value)}
             />
             <Segmented
@@ -178,6 +188,12 @@ export function SessionMenu({
               options={models}
               value={session.model ?? "default"}
               onSelect={(value) => void changeModel(value)}
+            />
+            <Segmented
+              label="Esforço"
+              options={efforts}
+              value={session.effort ?? "default"}
+              onSelect={(value) => void changeEffort(value)}
             />
             <div className="divide-y">
               <SheetAction icon={GitCompareArrowsIcon} onClick={() => pick(() => setChanges(true))}>

@@ -218,12 +218,19 @@ export function NewSessionDialog({
         <SheetContent
           side="bottom"
           showCloseButton={false}
-          className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-t-3xl px-4 pt-2 pb-0"
+          className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-t-3xl px-4 pt-2 pb-0 outline-none"
+          // Focusing the first field would open the keyboard over the folders.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+          }}
         >
           <div aria-hidden className="mx-auto h-1.5 w-10 shrink-0 rounded-full bg-border" />
           <SheetHeader className="p-0">
             <SheetTitle className="text-xl">Nova sessão</SheetTitle>
-            <SheetDescription>Escolha a pasta, a conta e o que a sessão deve fazer primeiro.</SheetDescription>
+            <SheetDescription className="sr-only">
+              Escolha a pasta, a conta e o que a sessão deve fazer primeiro.
+            </SheetDescription>
           </SheetHeader>
           {content}
         </SheetContent>
