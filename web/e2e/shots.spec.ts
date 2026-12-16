@@ -13,10 +13,12 @@ import {
   imageRun,
   quoteRun,
   commandRun,
+  liveStream,
   longConversation,
   longRule,
   manyRules,
   mockApi,
+  parallelRun,
   planConversation,
   planSession,
   queuedRun,
@@ -46,6 +48,14 @@ const views = [
   { name: "conversa-perigo", route: "/sessoes/bot", list: sessions },
   { name: "conversa-pausada", route: "/sessoes/gree", list: sessions },
   { name: "conversa-rodando", route: "/sessoes/codex", list: sessions },
+  { name: "conversa-paralelas", route: "/sessoes/codex", list: sessions, conversation: parallelRun },
+  {
+    name: "conversa-escrevendo",
+    route: "/sessoes/codex",
+    list: sessions,
+    conversation: actionRun.slice(0, -1),
+    writing: "O teste falhava por causa do **fuso**:\n\n- o servidor grava em UTC;\n- o teste compar",
+  },
   { name: "conversa-fila", route: "/sessoes/codex", list: queuedSessions, conversation: queuedRun },
   { name: "conversa-abrir-pr", route: "/sessoes/evals", list: sessions },
   { name: "conversa-abrir-vscode", route: "/sessoes/evals", list: sessions, changes: { ...changes, pr: null } },
@@ -287,6 +297,7 @@ function shoot(width: number) {
             delete window.PushManager
           })
         else if ("push" in view && view.push) await stubPush(page, view.push)
+        const stream = "writing" in view ? await liveStream(page) : null
         await mockApi(page, {
           pushKey: "push" in view ? "BKEY" : undefined,
           list: view.list,
@@ -300,6 +311,7 @@ function shoot(width: number) {
         // The phone has no side menu: what lived in it is the Sessões and Ajustes screens.
         const phoneMenu = "menu" in view && width < 768
         await page.goto(phoneMenu ? ("sideSearch" in view ? "/sessoes" : "/ajustes") : view.route)
+        if (stream && "writing" in view) await stream.text(view.writing ?? "", true)
         // On the phone the session menu holds the mode, model and effort.
         const inMenu = width < 768 && "expand" in view && /^(Modo|Modelo|Esforço)/.test(view.expand ?? "")
         if (inMenu) await page.getByRole("button", { name: /^Mais ações/ }).click()

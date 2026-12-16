@@ -820,3 +820,60 @@ export const backgroundSessions = sessions.map((s) =>
       }
     : s,
 )
+
+// Two commands at once, the second one done first: the first still runs.
+export const parallelRun = [
+  { kind: "user", text: "Mede as vozes e olha o log", at: ago(10), tool: null },
+  {
+    kind: "tool_use",
+    text: "Medir as vozes",
+    at: ago(9.5),
+    tool: "Bash",
+    tool_use_id: "t1",
+    detail: "python drift.py",
+  },
+  { kind: "tool_use", text: "Olhar o log", at: ago(9.4), tool: "Bash", tool_use_id: "t2", detail: "tail voz.log" },
+  { kind: "tool_result", text: "log sem erro", at: ago(9.3), tool: null, tool_use_id: "t2" },
+]
+
+// The live stream under the test's control: each call delivers one event to the page.
+export async function liveStream(page: Page) {
+  await page.addInitScript(() => {
+    class Stream extends EventTarget {
+      static CLOSED = 2
+      readyState = 1
+      onopen?: () => void
+      onmessage?: (event: MessageEvent) => void
+      constructor() {
+        super()
+        setTimeout(() => {
+          this.onopen?.()
+          // Reachable only once open, as the server can only write then.
+          Object.assign(window, { stream: this })
+        })
+      }
+      close() {}
+    }
+    Object.assign(window, { EventSource: Stream })
+  })
+  const deliver = async (type: string, data: unknown) => {
+    await page.waitForFunction(() => "stream" in window)
+    await page.evaluate(
+      ([type, data]) => {
+        const stream = (window as unknown as { stream: EventTarget & { onmessage?: (e: MessageEvent) => void } }).stream
+        const event = new MessageEvent(type, { data })
+        if (type === "message") stream.onmessage?.(event)
+        else stream.dispatchEvent(event)
+      },
+      [type, JSON.stringify(data)] as const,
+    )
+  }
+  return {
+    text: (text: string, start = false) => deliver("text", { session_id: "codex", text, start }),
+    entry: (entry: Fixture) =>
+      deliver("message", {
+        session: sessions.find((s) => s.id === "codex"),
+        entry: { tool: null, at: ago(0), ...entry },
+      }),
+  }
+}

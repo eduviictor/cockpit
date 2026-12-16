@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 
+from cockpit.app.registry import SessionEvent, TextEvent
 from cockpit.core.models import (
     Changes,
     ChatEntry,
@@ -197,3 +198,9 @@ class FakeShell:
         if self.error is not None:
             raise self.error
         return self.code
+
+
+def next_event(queue: asyncio.Queue[SessionEvent | TextEvent]) -> SessionEvent:
+    event = queue.get_nowait()
+    assert isinstance(event, SessionEvent)
+    return event

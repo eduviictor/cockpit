@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import NOW, FakeAgent, FakeHandle, FakeNotifier, FakeWorkspace, InMemoryStore
+from fakes import NOW, FakeAgent, FakeHandle, FakeNotifier, FakeWorkspace, InMemoryStore, next_event
 
 from cockpit.app.create_session import CreateSession, slug
-from cockpit.app.registry import SessionRegistry
+from cockpit.app.registry import SessionEvent, SessionRegistry, TextEvent
 from cockpit.core.errors import (
     DangerConfirmationRequiredError,
     InvalidFolderError,
@@ -144,7 +144,7 @@ class TestSubscribers:
             await waiting(sut, "a")
             await sut.on_entry("a", entry("oi"))
             return [
-                e.entry.text if e.entry else None for e in [queue.get_nowait(), queue.get_nowait()]
+                e.entry.text if e.entry else None for e in [next_event(queue), next_event(queue)]
             ]
 
         assert run(scenario()) == [None, "oi"]
@@ -616,11 +616,53 @@ class TestSettings:
         assert agent.opened[0].model is ModelChoice.HAIKU
         assert agent.opened[0].effort is Effort.LOW
 
+    def test_should_stream_the_text_and_catch_up_a_page_that_opens_midway(
+        self, sut: SessionRegistry, agent: FakeAgent
+    ) -> None:
+        async def scenario() -> tuple[list[TextEvent | SessionEvent], int, int]:
+            await waiting(sut, "a")
+            events = sut.subscribe()
+            link = agent.listeners[-1]
+            # The start was lost with a restart: nothing to show until the next message.
+            await link.on_text("a", "perdido", False)
+            await link.on_text("a", "", True)
+            await link.on_text("a", "Oi, ", False)
+            await link.on_text("a", "tudo", False)
+            await sut.on_text("zz", "oi", True)
+            late = sut.subscribe()
+            await link.on_entry("a", entry("Oi, tudo bem?"))
+            after_entry = sut.subscribe().qsize()
+            await link.on_text("a", "outro", True)
+            await sut.pause("a")
+            after_pause = sut.subscribe().qsize()
+            got = [events.get_nowait() for _ in range(3)]
+            return [*got, late.get_nowait()], after_entry, after_pause
+
+        def piece(text: str, start: bool) -> TextEvent:
+            return TextEvent(session_id="a", text=text, start=start)
+
+        assert run(scenario()) == (
+            [piece("", True), piece("Oi, ", False), piece("tudo", False), piece("Oi, tudo", True)],
+            0,
+            0,
+        )
+
+    def test_should_forget_the_text_when_the_turn_ends(
+        self, sut: SessionRegistry, agent: FakeAgent
+    ) -> None:
+        async def scenario() -> int:
+            await waiting(sut, "a")
+            await agent.listeners[-1].on_text("a", "cortado", True)
+            await agent.listeners[-1].on_turn_end("a", "c1", "")
+            return sut.subscribe().qsize()
+
+        assert run(scenario()) == 0
+
     def test_should_persist_and_publish_the_change(self, sut: SessionRegistry) -> None:
         async def scenario() -> list[Session]:
             queue = sut.subscribe()
             await sut.change_model("a", ModelChoice.OPUS)
-            return [queue.get_nowait().session]
+            return [next_event(queue).session]
 
         [published] = run(scenario())
 
@@ -715,7 +757,7 @@ class TestSettings:
             await sut.pause("a")
             texts = []
             while not events.empty():
-                event = events.get_nowait()
+                event = next_event(events)
                 texts.append(event.entry.text if event.entry else None)
             return texts
 
@@ -823,6 +865,140 @@ class TestSettings:
             return agent.handles[0].backgrounds
 
         assert run(scenario()) == 1
+
+    @pytest.mark.parametrize(
+        ("age", "tool", "result", "agent_task", "expected"),
+        [
+            (6, "Bash", False, False, 1),
+            (4, "Bash", False, False, 0),
+            (6, "Read", False, False, 0),
+            (6, "Bash", True, False, 0),
+            # Its own commands would die with it.
+            (6, "Bash", False, True, 0),
+        ],
+    )
+    def test_should_free_the_turn_for_a_queued_message_held_by_a_long_command(
+        self,
+        agent: FakeAgent,
+        monkeypatch: pytest.MonkeyPatch,
+        age: int,
+        tool: str,
+        result: bool,
+        agent_task: bool,
+        expected: int,
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        clock = [NOW]
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: clock[0])
+
+        async def scenario() -> tuple[int, int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            link = agent.listeners[-1]
+            use = ChatEntry(kind=EntryKind.TOOL_USE, text="x", at=NOW, tool=tool, tool_use_id="t1")
+            await link.on_entry("a", use)
+            if result:
+                done = ChatEntry(kind=EntryKind.TOOL_RESULT, text="", at=NOW, tool_use_id="t1")
+                await link.on_entry("a", done)
+            if agent_task:
+                task = BackgroundTask(id="k", kind=TaskKind.AGENT, description="", started_at=NOW)
+                await link.on_task_started("a", task)
+            clock[0] = NOW + timedelta(seconds=age)
+            await sut.send("a", "tudo bem?")
+            await asyncio.sleep(0.02)
+            handle = agent.handles[0]
+            freed = handle.backgrounds
+            await link.on_message_taken("a", handle.ids[1])
+            await asyncio.sleep(0.01)
+            return freed, len(sut._making_room)
+
+        assert run(scenario()) == (expected, 0)
+
+    def test_should_time_the_first_turn_too(self, agent: FakeAgent) -> None:
+        sut = SessionRegistry(agent, InMemoryStore(), lambda: NOW)
+        assert run(sut.start(saved("a", claude=None), "oi")).turn_started_at == NOW
+
+    def test_should_wait_for_a_command_to_become_long_before_freeing_the_turn(
+        self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        clock = [NOW]
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: clock[0])
+
+        async def scenario() -> tuple[int, int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            use = ChatEntry(
+                kind=EntryKind.TOOL_USE, text="x", at=NOW, tool="Bash", tool_use_id="t1"
+            )
+            await agent.listeners[-1].on_entry("a", use)
+            await sut.send("a", "tudo bem?")
+            await asyncio.sleep(0.02)
+            early = agent.handles[0].backgrounds
+            clock[0] = NOW + timedelta(seconds=5)
+            await asyncio.sleep(0.02)
+            return early, agent.handles[0].backgrounds
+
+        assert run(scenario()) == (0, 1)
+
+    @pytest.mark.parametrize("case", ["urgent", "asking", "paused"])
+    def test_should_keep_the_command_in_front_when_freeing_it_would_not_help(
+        self, agent: FakeAgent, monkeypatch: pytest.MonkeyPatch, case: str
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        monkeypatch.setattr("cockpit.app.registry._HOLD_LIMIT", timedelta(0))
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: NOW)
+
+        async def scenario() -> tuple[int, int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            use = ChatEntry(
+                kind=EntryKind.TOOL_USE, text="x", at=NOW, tool="Bash", tool_use_id="t1"
+            )
+            await agent.listeners[-1].on_entry("a", use)
+            await sut.send("a", "tudo bem?", now=case == "urgent")
+            question = await asking(agent, "a", "ls") if case == "asking" else None
+            if case == "paused":
+                await sut.pause("a")
+            await asyncio.sleep(0.02)
+            backgrounds = agent.handles[0].backgrounds
+            if question is not None:
+                await sut.pause("a")
+                await question
+                await asyncio.sleep(0.01)
+            return backgrounds, len(sut._making_room)
+
+        assert run(scenario()) == (0, 0)
+
+    def test_should_leave_the_message_queued_when_the_cli_refuses_the_background(
+        self,
+        agent: FakeAgent,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.setattr("cockpit.app.registry._HOLD_CHECK_SECONDS", 0.001)
+        monkeypatch.setattr("cockpit.app.registry._HOLD_LIMIT", timedelta(0))
+        sut = SessionRegistry(agent, InMemoryStore([saved("a")]), lambda: NOW)
+
+        async def refuse() -> None:
+            raise ConnectionError("cli gone")
+
+        async def scenario() -> tuple[list[str], int]:
+            await waiting(sut, "a")
+            await sut.send("a", "roda")
+            monkeypatch.setattr(agent.handles[0], "background", refuse)
+            use = ChatEntry(
+                kind=EntryKind.TOOL_USE, text="x", at=NOW, tool="Bash", tool_use_id="t1"
+            )
+            await agent.listeners[-1].on_entry("a", use)
+            await sut.send("a", "tudo bem?")
+            await asyncio.sleep(0.02)
+            return [m.text for m in sut.get("a").queue], len(sut._making_room)
+
+        assert run(scenario()) == (["tudo bem?"], 0)
+        [record] = [r for r in caplog.records if "in front" in r.message]
+        assert record.message == "session a kept its command in front"
+        assert record.exc_info
 
     def test_should_refuse_the_background_without_a_live_cli(self, sut: SessionRegistry) -> None:
         async def scenario() -> None:
@@ -1186,7 +1362,7 @@ class TestArchiveAndRename:
         sut = SessionRegistry(agent, store, lambda: NOW)
         queue = sut.subscribe()
         assert sut.see("a").seen_at == NOW
-        assert queue.get_nowait().session.seen_at == NOW
+        assert next_event(queue).session.seen_at == NOW
         assert store.load()[0].seen_at == NOW
 
     def test_should_adopt_a_terminal_session_to_rename_it(self, sut: SessionRegistry) -> None:

@@ -25,16 +25,17 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { EmptyState, ErrorState } from "@/components/app/states"
-import { onEntry, onResync, useSessions } from "@/hooks/use-sessions"
+import { onEntry, onResync, useNow, useSessions, useWriting } from "@/hooks/use-sessions"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useSwipeBack } from "@/hooks/use-swipe-back"
+import { formatElapsed } from "@/lib/format"
 import {
   api,
   ApiError,
@@ -87,7 +88,40 @@ const toolIcons: Record<string, LucideIcon> = {
   Agent: BotIcon,
 }
 
-function ToolRow({ entry, result }: { entry: ChatEntry; result?: ChatEntry }) {
+// Ticks while a tool runs: a long command shows it is alive, and since when.
+function Running({ since }: { since: string }) {
+  const now = useNow(1000)
+  return (
+    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+      <span className="sr-only">Rodando há </span>
+      {formatElapsed(since, now)}
+    </span>
+  )
+}
+
+// Tools of this turn still without a result.
+function runningTools(entries: ChatEntry[]): Set<ChatEntry> {
+  const turn = entries.slice(entries.findLastIndex((e) => e.kind === "user") + 1)
+  const done = new Set(turn.flatMap((e) => (e.kind === "tool_result" && e.tool_use_id ? [e.tool_use_id] : [])))
+  return new Set(
+    turn.filter(
+      (e, i) =>
+        e.kind === "tool_use" && (e.tool_use_id ? !done.has(e.tool_use_id) : turn[i + 1]?.kind !== "tool_result"),
+    ),
+  )
+}
+
+// A running command comes again as its output grows: update it in place.
+function withEntry(entries: ChatEntry[], entry: ChatEntry): ChatEntry[] {
+  const runId = entry.run?.id
+  const at = runId ? entries.findIndex((e) => e.run?.id === runId) : -1
+  return at < 0 ? [...entries, entry] : entries.map((e, i) => (i === at ? entry : e))
+}
+
+const sameEntry = (a: ChatEntry, b: ChatEntry) =>
+  !a.run && a.at === b.at && a.kind === b.kind && a.text === b.text && a.tool_use_id === b.tool_use_id
+
+function ToolRow({ entry, result, running }: { entry: ChatEntry; result?: ChatEntry; running: boolean }) {
   const [open, setOpen] = useState(false)
   const detail = entry.detail && entry.detail !== entry.text ? entry.detail : null
   const expandable = Boolean(detail || result)
@@ -104,6 +138,7 @@ function ToolRow({ entry, result }: { entry: ChatEntry; result?: ChatEntry }) {
         >
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{entry.text}</span>
+          {running && <Running since={entry.at} />}
           {expandable && <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />}
         </button>
         {artifact && <ArtifactButton path={artifact} />}
@@ -157,6 +192,9 @@ const GROUP_FROM = 3
 
 function toRows(entries: ChatEntry[]): Row[] {
   const rows: Row[] = []
+  const results = new Map(
+    entries.flatMap((e) => (e.kind === "tool_result" && e.tool_use_id ? [[e.tool_use_id, e]] : [])),
+  )
   entries.forEach((entry, index) => {
     if (entry.kind === "tool_result") return
     if (entry.kind !== "tool_use") {
@@ -169,7 +207,8 @@ function toRows(entries: ChatEntry[]): Row[] {
       return
     }
     const next = entries[index + 1]
-    const tool = { key: index, entry, result: next?.kind === "tool_result" ? next : undefined }
+    const result = entry.tool_use_id ? results.get(entry.tool_use_id) : next?.kind === "tool_result" ? next : undefined
+    const tool = { key: index, entry, result }
     const last = rows.at(-1)
     if (last?.kind === "tools") last.tools.push(tool)
     else rows.push({ kind: "tools", tools: [tool] })
@@ -177,9 +216,10 @@ function toRows(entries: ChatEntry[]): Row[] {
   return rows
 }
 
-function ToolGroup({ tools }: { tools: Tool[] }) {
+function ToolGroup({ tools, running }: { tools: Tool[]; running: Set<ChatEntry> }) {
   const [open, setOpen] = useState(false)
-  const latest = tools[tools.length - 1].entry
+  const active = tools.findLast((tool) => running.has(tool.entry))?.entry
+  const latest = active ?? tools[tools.length - 1].entry
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -191,6 +231,7 @@ function ToolGroup({ tools }: { tools: Tool[] }) {
         <ListIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="shrink-0 font-medium tabular-nums">{tools.length} ações</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{latest.text}</span>
+        {active && <Running since={active.at} />}
         <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
       </button>
       {!open && <Thumbnails images={tools.flatMap((tool) => tool.result?.images ?? [])} />}
@@ -208,7 +249,7 @@ function ToolGroup({ tools }: { tools: Tool[] }) {
       {open && (
         <div className="flex flex-col gap-2 border-l pl-3">
           {tools.map((tool) => (
-            <ToolRow key={tool.key} entry={tool.entry} result={tool.result} />
+            <ToolRow key={tool.key} entry={tool.entry} result={tool.result} running={running.has(tool.entry)} />
           ))}
         </div>
       )}
@@ -216,15 +257,38 @@ function ToolGroup({ tools }: { tools: Tool[] }) {
   )
 }
 
-function Entries({ entries, onStop }: { entries: ChatEntry[]; onStop?: (runId: string) => void }) {
+// The message as it is written. Its own component: each piece redraws only this.
+function Writing({ sessionId, onGrow }: { sessionId: string; onGrow: () => void }) {
+  const text = useWriting(sessionId)
+  useLayoutEffect(onGrow, [text, onGrow])
+  if (!text.trim()) return null
+  return (
+    <div className="max-w-prose">
+      <Markdown text={text} />
+    </div>
+  )
+}
+
+// Memoized: typing in the box must not redraw the conversation.
+const Entries = memo(function Entries({
+  entries,
+  running,
+  onStop,
+}: {
+  entries: ChatEntry[]
+  running: Set<ChatEntry>
+  onStop?: (runId: string) => void
+}) {
   return (
     <>
       {toRows(entries).map((row) => {
         if (row.kind === "tools")
           return row.tools.length >= GROUP_FROM ? (
-            <ToolGroup key={row.tools[0].key} tools={row.tools} />
+            <ToolGroup key={row.tools[0].key} tools={row.tools} running={running} />
           ) : (
-            row.tools.map((tool) => <ToolRow key={tool.key} entry={tool.entry} result={tool.result} />)
+            row.tools.map((tool) => (
+              <ToolRow key={tool.key} entry={tool.entry} result={tool.result} running={running.has(tool.entry)} />
+            ))
           )
         if (row.kind === "plan")
           return (
@@ -277,7 +341,7 @@ function Entries({ entries, onStop }: { entries: ChatEntry[]; onStop?: (runId: s
       })}
     </>
   )
-}
+})
 
 // Sent while the turn runs; each one moves into the conversation when the CLI picks it up.
 function Queue({
@@ -460,6 +524,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
   useSwipeBack(screen, "/")
   // Follow new messages only while the reader is at the end of the list.
   const stick = useRef(true)
+  const lastTop = useRef(0)
   const sessionId = session.id
   // A terminal session is written by another process: reload when discovery sees it change.
   const terminalStamp = session.origin === "terminal" ? session.updated_at : null
@@ -470,19 +535,26 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
 
   useEffect(() => {
     let alive = true
+    // What arrives while the list loads: a big one takes seconds on the phone, and must not drop it.
+    let meanwhile: ChatEntry[] | null = []
     api
       .conversation(sessionId)
-      .then((loaded) => alive && setEntries(loaded))
-      .catch(() => alive && setEntries([]))
+      .then((loaded) => {
+        if (!alive) return
+        const missed = (meanwhile ?? []).filter((entry) => !loaded.some((e) => sameEntry(e, entry)))
+        meanwhile = null
+        setEntries(missed.reduce(withEntry, loaded))
+      })
+      .catch(() => {
+        if (!alive) return
+        const arrived = meanwhile ?? []
+        meanwhile = null
+        setEntries((current) => current ?? arrived)
+      })
     const stop = onEntry((id, entry) => {
       if (id !== sessionId) return
-      setEntries((current) => {
-        if (!current) return current
-        // A running command comes again as its output grows: update it in place.
-        const runId = entry.run?.id
-        const at = runId ? current.findIndex((e) => e.run?.id === runId) : -1
-        return at < 0 ? [...current, entry] : current.map((e, i) => (i === at ? entry : e))
-      })
+      meanwhile?.push(entry)
+      setEntries((current) => current && withEntry(current, entry))
     })
     return () => {
       alive = false
@@ -498,11 +570,18 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
     document.getElementById("message")?.focus()
   }
 
-  const toEnd = () => list.current?.scrollTo({ top: list.current.scrollHeight })
-
-  useEffect(() => {
+  const toEnd = useCallback(() => {
+    const el = list.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight })
+    // Known here, so a list that shrank and grew at once does not read as the person moving up.
+    lastTop.current = el.scrollTop
+  }, [])
+  const follow = useCallback(() => {
     if (stick.current) toEnd()
-  }, [entries, session.pending, session.queue.length])
+  }, [toEnd])
+
+  useLayoutEffect(follow, [follow, entries, session.pending, session.queue.length])
 
   const isOpen = session.status === "running" || session.status === "waiting"
   const typingCommand = attachments.length === 0 && commandOf(text.trim()) !== null
@@ -544,9 +623,12 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
 
   // A finished turn on screen counts as read, on every device; a hidden tab or a pending request does not.
   const unread = session.status === "waiting" && !session.pending && !session.seen
+  const working = session.status === "running" && !session.pending
+  const running = useMemo(() => (working && entries ? runningTools(entries) : new Set<ChatEntry>()), [working, entries])
   // A shell command with no result yet holds the turn in the foreground, as in the terminal.
-  const last = entries?.at(-1)
-  const foreground = session.status === "running" && last?.kind === "tool_use" && last.tool === "Bash"
+  const foreground = [...running].some((entry) => entry.tool === "Bash")
+  const last = entries?.at(-1)?.kind
+  const thinking = running.size === 0 && (last === "user" || last === "tool_result")
   useEffect(() => {
     if (!foreground) return
     const onKey = (event: KeyboardEvent) => {
@@ -625,24 +707,22 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
     setQuote(null)
     // Whoever sends wants to see it land, even after scrolling up to read.
     stick.current = true
+    const said: ChatEntry = {
+      kind: "user",
+      text: sent,
+      at: new Date().toISOString(),
+      tool: null,
+      images: attached.flatMap(({ media_type, data }) => (media_type ? [{ media_type, data }] : [])),
+      files: attached.flatMap(({ name, media_type }) => (media_type ? [] : [{ name, path: "" }])),
+    }
+    // On screen right away: reopening the CLI can take seconds. A queued one shows in the queue.
+    if (session.status !== "running") setEntries((current) => [...(current ?? []), said])
     try {
-      const queued = session.status === "running"
       onChange(await api.send(session.id, sent, attached, now))
-      if (!queued)
-        setEntries((current) => [
-          ...(current ?? []),
-          {
-            kind: "user",
-            text: sent,
-            at: new Date().toISOString(),
-            tool: null,
-            images: attached.flatMap(({ media_type, data }) => (media_type ? [{ media_type, data }] : [])),
-            files: attached.flatMap(({ name, media_type }) => (media_type ? [] : [{ name, path: "" }])),
-          },
-        ])
       // A queued message changes no entry, and the box just shrank: go to the end once it lays out.
       requestAnimationFrame(toEnd)
     } catch {
+      setEntries((current) => current && current.filter((entry) => entry !== said))
       // The box is locked while sending, so nothing newer can be overwritten.
       setText(typed)
       setAttachments(attached)
@@ -686,13 +766,16 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
     }
   }
 
-  async function stopCommand(runId: string) {
-    try {
-      onChange(await api.stopCommand(session.id, runId))
-    } catch {
-      toast.error("Não deu para parar o comando. Tente de novo.")
-    }
-  }
+  const stopCommand = useCallback(
+    async (runId: string) => {
+      try {
+        onChange(await api.stopCommand(sessionId, runId))
+      } catch {
+        toast.error("Não deu para parar o comando. Tente de novo.")
+      }
+    },
+    [sessionId, onChange],
+  )
 
   async function background() {
     try {
@@ -827,7 +910,10 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
         ref={list}
         onScroll={(event) => {
           const el = event.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          const left = el.scrollHeight - el.scrollTop - el.clientHeight
+          // Any move up lets go: text being written would pull the reader back on every piece.
+          stick.current = left < 2 || (el.scrollTop >= lastTop.current && (stick.current || left < 80))
+          lastTop.current = el.scrollTop
         }}
         className={cn("flex flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto p-4", column)}
       >
@@ -836,8 +922,9 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
         ) : entries.length === 0 ? (
           <p className="m-auto text-sm text-muted-foreground">Nada nesta conversa ainda.</p>
         ) : (
-          <Entries entries={entries} onStop={stopCommand} />
+          <Entries entries={entries} running={running} onStop={stopCommand} />
         )}
+        {entries !== null && <Writing sessionId={session.id} onGrow={follow} />}
         {session.queue.length > 0 && (
           <Queue
             queue={session.queue}
@@ -891,7 +978,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
             }}
           >
             {session.status === "running" && (
-              <TurnStatus session={session} onBackground={foreground ? background : undefined} />
+              <TurnStatus session={session} thinking={thinking} onBackground={foreground ? background : undefined} />
             )}
             <BackgroundTasks tasks={session.tasks} />
             <WorkStatus session={session} />

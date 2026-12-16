@@ -61,6 +61,10 @@ class AgentListener(Protocol):
         """Output tokens of the running turn so far."""
         ...
 
+    async def on_text(self, session_id: str, text: str, start: bool) -> None:
+        """A piece of the message being written, start on its first; on_entry brings it whole."""
+        ...
+
 
 class AgentHandle(Protocol):
     async def send(

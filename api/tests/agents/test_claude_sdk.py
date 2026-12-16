@@ -17,6 +17,7 @@ from claude_agent_sdk import (
     PermissionResultAllow,
     PermissionResultDeny,
     ResultMessage,
+    StreamEvent,
     SystemMessage,
     TaskNotificationMessage,
     TaskStartedMessage,
@@ -82,12 +83,28 @@ def make_session(
     )
 
 
-def entry(kind: EntryKind, text: str, tool: str | None = None) -> ChatEntry:
-    return ChatEntry(kind=kind, text=text, at=NOW, tool=tool)
+def entry(
+    kind: EntryKind, text: str, tool: str | None = None, use_id: str | None = None
+) -> ChatEntry:
+    return ChatEntry(kind=kind, text=text, at=NOW, tool=tool, tool_use_id=use_id)
 
 
-def tool_entry(text: str, tool: str, detail: str) -> ChatEntry:
-    return ChatEntry(kind=EntryKind.TOOL_USE, text=text, at=NOW, tool=tool, detail=detail)
+def tool_entry(text: str, tool: str, detail: str, use_id: str | None = None) -> ChatEntry:
+    return ChatEntry(
+        kind=EntryKind.TOOL_USE, text=text, at=NOW, tool=tool, tool_use_id=use_id, detail=detail
+    )
+
+
+def stream(event: dict[str, Any], parent: str | None = None) -> StreamEvent:
+    return StreamEvent(uuid="u", session_id="c1", event=event, parent_tool_use_id=parent)
+
+
+def text_start(text: str = "") -> dict[str, Any]:
+    return {"type": "content_block_start", "content_block": {"type": "text", "text": text}}
+
+
+def text_delta(text: str) -> dict[str, Any]:
+    return {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}
 
 
 def result_message(result: str | None, session_id: str = "c9") -> ResultMessage:
@@ -175,6 +192,9 @@ class FakeListener:
     async def on_tokens(self, session_id: str, tokens: int) -> None:
         self.events.append(("tokens", session_id, tokens))
 
+    async def on_text(self, session_id: str, text: str, start: bool) -> None:
+        self.events.append(("text", session_id, text, start))
+
 
 class FakeClient:
     instances: ClassVar[list["FakeClient"]] = []
@@ -257,6 +277,19 @@ def reset_clients() -> None:
     FakeClient.instances = []
 
 
+class TestToolPairing:
+    @pytest.mark.parametrize(("raw", "expected"), [("toolu_1", "toolu_1"), (7, None)])
+    def test_should_keep_the_id_that_pairs_a_saved_tool_with_its_result(
+        self, raw: object, expected: str | None
+    ) -> None:
+        use = _entry_from_part({"type": "tool_use", "name": "Bash", "id": raw}, EntryKind.USER, NOW)
+        result = _entry_from_part({"type": "tool_result", "tool_use_id": raw}, EntryKind.USER, NOW)
+
+        assert use is not None
+        assert result is not None
+        assert (use.tool_use_id, result.tool_use_id) == (expected, expected)
+
+
 class TestConfigEnv:
     def test_should_point_work_account_at_its_config_dir(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -311,8 +344,8 @@ class TestEntriesFromBlocks:
             ToolUseBlock(id="2", name="Read", input={"file_path": "/a.py"}),
         ]
         assert _entries_from_blocks(blocks, NOW, from_user=False) == [
-            tool_entry("Rodando um comando", "Bash", "ls -la"),
-            tool_entry("Lendo a.py", "Read", "Read /a.py"),
+            tool_entry("Rodando um comando", "Bash", "ls -la", "1"),
+            tool_entry("Lendo a.py", "Read", "Read /a.py", "2"),
         ]
 
     def test_should_keep_tool_use_and_result_from_user_messages(self) -> None:
@@ -321,8 +354,8 @@ class TestEntriesFromBlocks:
             ToolResultBlock(tool_use_id="1", content="out"),
         ]
         assert _entries_from_blocks(blocks, NOW, from_user=True) == [
-            tool_entry("Procurando arquivos", "Glob", "Glob"),
-            entry(EntryKind.TOOL_RESULT, "out"),
+            tool_entry("Procurando arquivos", "Glob", "Glob", "1"),
+            entry(EntryKind.TOOL_RESULT, "out", use_id="1"),
         ]
 
     def test_should_show_the_image_a_tool_read(self) -> None:
@@ -894,6 +927,7 @@ class TestClaudeSdkAgent:
         assert options.cli_path == "/bin/claude"
         assert options.setting_sources == ["user", "project", "local"]
         assert options.extra_args == {"replay-user-messages": None}
+        assert options.include_partial_messages is True
         assert options.can_use_tool is not None
         assert options.permission_mode == "auto"
         assert options.model == "opus"
@@ -1043,7 +1077,7 @@ class TestClaudeSdkAgent:
         self.read(sut, client, handle, listener)
         assert listener.events == [
             ("entry", "s1", entry(EntryKind.ASSISTANT, "thinking aloud")),
-            ("entry", "s1", tool_entry("Rodando um comando", "Bash", "ls")),
+            ("entry", "s1", tool_entry("Rodando um comando", "Bash", "ls", "1")),
             ("turn_end", "s1", "c9", "final"),
             ("context", "s1", 13),
         ]
@@ -1268,6 +1302,56 @@ class TestClaudeSdkAgent:
         asyncio.run(turn.end("s1", listener))
         assert turn.tokens == {}
 
+    def test_should_forward_the_text_as_it_is_written(
+        self, sut: ClaudeSdkAgent, listener: FakeListener
+    ) -> None:
+        thinking = {"type": "thinking_delta", "thinking": "hmm"}
+        for event in (
+            {"type": "content_block_start", "content_block": {"type": "thinking"}},
+            {"type": "content_block_delta", "delta": thinking},
+            {"type": "content_block_stop"},
+            text_start(),
+            text_delta("Oi, "),
+            text_delta("tudo bem?"),
+        ):
+            assert self.dispatch(sut, stream(event), "prev", listener) == "prev"
+
+        assert listener.events == [
+            ("text", "s1", "", True),
+            ("text", "s1", "Oi, ", False),
+            ("text", "s1", "tudo bem?", False),
+        ]
+
+    def test_should_leave_out_what_a_subagent_writes(
+        self, sut: ClaudeSdkAgent, listener: FakeListener
+    ) -> None:
+        self.dispatch(sut, stream(text_start("oi"), parent="toolu_1"), "", listener)
+        assert listener.events == []
+
+    def test_should_count_the_real_tokens_when_a_streamed_message_closes(
+        self, sut: ClaudeSdkAgent, listener: FakeListener
+    ) -> None:
+        turn = Turn()
+        # The finished block carries a placeholder count; the closing event has the real one.
+        block = AssistantMessage(
+            content=[TextBlock(text="oi")], model="m", usage={"output_tokens": 2}, message_id="m1"
+        )
+        for message in (
+            stream({"type": "message_start", "message": {"id": "m1"}}),
+            block,
+            stream({"type": "message_delta", "usage": {"output_tokens": 440}}),
+            stream({"type": "message_start", "message": {"id": "m2"}}),
+            stream({"type": "message_delta", "usage": {"output_tokens": 60}}),
+            stream({"type": "message_delta"}),
+        ):
+            self.dispatch(sut, message, "", listener, turn)
+
+        assert [e for e in listener.events if e[0] == "tokens"] == [
+            ("tokens", "s1", 2),
+            ("tokens", "s1", 440),
+            ("tokens", "s1", 500),
+        ]
+
     def test_should_hold_the_result_until_the_cli_goes_idle(
         self, sut: ClaudeSdkAgent, listener: FakeListener
     ) -> None:
@@ -1441,7 +1525,7 @@ class TestClaudeSdkAgent:
             content=[TextBlock(text="echo"), ToolResultBlock(tool_use_id="1", content="out")]
         )
         assert self.dispatch(sut, message, "prev", listener) == "prev"
-        assert listener.events == [("entry", "s1", entry(EntryKind.TOOL_RESULT, "out"))]
+        assert listener.events == [("entry", "s1", entry(EntryKind.TOOL_RESULT, "out", use_id="1"))]
 
     # history
 

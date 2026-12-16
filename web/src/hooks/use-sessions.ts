@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 
-import { api, type ChatEntry, type Session, type SessionEvent } from "@/lib/api"
+import { api, type ChatEntry, type Session, type SessionEvent, type TextEvent } from "@/lib/api"
 
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; sessions: Session[] }
 
@@ -14,6 +14,32 @@ export function onEntry(listener: EntryListener) {
   return () => {
     entryListeners.delete(listener)
   }
+}
+
+// The message each session is writing now; the finished one arrives as an entry and replaces it.
+const writing = new Map<string, string>()
+const textListeners = new Set<(sessionId: string, text: string) => void>()
+
+function setWriting(sessionId: string, text: string) {
+  if ((writing.get(sessionId) ?? "") === text) return
+  if (text) writing.set(sessionId, text)
+  else writing.delete(sessionId)
+  for (const listener of textListeners) listener(sessionId, text)
+}
+
+// State, not an external store: it must commit together with the entry that replaces the text.
+export function useWriting(sessionId: string) {
+  const [text, setText] = useState(() => writing.get(sessionId) ?? "")
+  useEffect(() => {
+    const listener = (id: string, next: string) => {
+      if (id === sessionId) setText(next)
+    }
+    textListeners.add(listener)
+    return () => {
+      textListeners.delete(listener)
+    }
+  }, [sessionId])
+  return text
 }
 
 // Fired when the live stream comes back after a gap: whoever shows data loads it again.
@@ -71,9 +97,16 @@ export function useSessions() {
       heard()
       events = new EventSource("/api/events")
       events.addEventListener("ping", heard)
+      events.addEventListener("text", (message: MessageEvent<string>) => {
+        heard()
+        const { session_id, text, start } = JSON.parse(message.data) as TextEvent
+        setWriting(session_id, start ? text : (writing.get(session_id) ?? "") + text)
+      })
       // After a gap (deploy, phone asleep) reload what changed meanwhile.
       events.onopen = () => {
         heard()
+        // What is still being written comes again whole, right after this.
+        for (const sessionId of [...writing.keys()]) setWriting(sessionId, "")
         if (connected) {
           fetchSessions()
           for (const listener of resyncListeners) listener()
@@ -84,6 +117,7 @@ export function useSessions() {
         heard()
         const event = JSON.parse(message.data) as SessionEvent
         apply(event.session)
+        if (event.entry?.kind === "assistant" || event.session.status !== "running") setWriting(event.session.id, "")
         if (event.entry) for (const listener of entryListeners) listener(event.session.id, event.entry)
       }
       // The browser gives up for good after an error response (the API redeploying): retry by hand.

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import NOW, FakeAgent, InMemoryStore
+from fakes import NOW, FakeAgent, InMemoryStore, next_event
 
 from cockpit.app.background_command import BackgroundCommand
 from cockpit.app.cancel_queued_message import CancelQueuedMessage
@@ -435,7 +435,7 @@ class TestSessionRegistry:
             session = await started(registry, tmp_path)
             await registry.on_turn_end(session.id, "c", "ok")
             registry.unsubscribe(queue)
-            return [queue.get_nowait().session.status for _ in range(queue.qsize())]
+            return [next_event(queue).session.status for _ in range(queue.qsize())]
 
         assert run(scenario()) == [SessionStatus.RUNNING, SessionStatus.WAITING]
 
