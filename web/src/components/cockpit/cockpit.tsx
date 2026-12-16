@@ -253,10 +253,13 @@ export function Cockpit() {
 
   return (
     <AppShell sessions={sessions} onChange={apply} creating={creating} onCreatingChange={setCreating}>
-      <div className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 max-md:space-y-4 max-md:py-4 sm:px-8">
+      <div className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 max-md:space-y-4 sm:px-8">
         <header className="flex flex-wrap items-center gap-3">
-          <BrandMark className="w-full md:hidden" />
-          <h1 className="text-2xl font-semibold max-md:text-[34px] max-md:leading-tight sm:text-3xl">Painel</h1>
+          <h1 className="text-2xl font-semibold sm:text-3xl">
+            {/* On the phone the tab bar already says Painel. */}
+            <BrandMark className="text-[34px] leading-tight md:hidden [&_svg]:size-8" />
+            <span className="max-md:hidden">Painel</span>
+          </h1>
           <Button className="ml-auto max-md:hidden" size="lg" onClick={() => setCreating(true)}>
             <PlusIcon />
             Nova sessão
