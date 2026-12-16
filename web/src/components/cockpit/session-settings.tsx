@@ -21,15 +21,29 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { api, type Effort, type ModelChoice, type PermissionMode, type Session } from "@/lib/api"
 
 import { CommandsMenu } from "./commands-menu"
 
-type Option<T> = { value: T; label: string; hint: string; icon?: LucideIcon }
+// `short` is for the phone menu, where four modes share one row.
+type Option<T> = { value: T; label: string; short?: string; hint: string; icon?: LucideIcon }
 
 export const modes: Option<PermissionMode>[] = [
-  { value: "default", label: "Pedir permissão", hint: "Pergunta antes de editar ou rodar comandos", icon: ShieldIcon },
-  { value: "acceptEdits", label: "Aceitar edições", hint: "Edita sozinho, pergunta nos comandos", icon: PencilIcon },
+  {
+    value: "default",
+    label: "Pedir permissão",
+    short: "Pedir",
+    hint: "Pergunta antes de editar ou rodar comandos",
+    icon: ShieldIcon,
+  },
+  {
+    value: "acceptEdits",
+    label: "Aceitar edições",
+    short: "Edições",
+    hint: "Edita sozinho, pergunta nos comandos",
+    icon: PencilIcon,
+  },
   { value: "plan", label: "Planejar", hint: "Só planeja, não altera nada até você aprovar", icon: NotebookPenIcon },
   { value: "auto", label: "Auto", hint: "O Claude decide sozinho o que é seguro", icon: ZapIcon },
 ]
@@ -41,7 +55,7 @@ export const models: Option<ModelChoice | "default">[] = [
   { value: "haiku", label: "Haiku", hint: "Mais rápido e barato" },
 ]
 
-const efforts: Option<Effort | "default">[] = [
+export const efforts: Option<Effort | "default">[] = [
   { value: "default", label: "Padrão", hint: "O do modelo" },
   { value: "low", label: "Baixo", hint: "Responde rápido, pensa pouco" },
   { value: "medium", label: "Médio", hint: "Equilibrado" },
@@ -119,36 +133,37 @@ export function SessionSettings({
 }) {
   const { mode, model, effort, changeMode, changeModel, changeEffort } = useSettingChanges(session, onChange)
 
+  const mobile = useIsMobile()
   const ModeIcon = mode.icon ?? ShieldIcon
   return (
     <div id={id} className="flex w-full flex-wrap gap-2">
       {children}
-      <Picker label="Modo" options={modes} value={mode.value} onSelect={changeMode} className={chipClass[mode.value]}>
-        {session.permission_mode === "auto" ? (
-          <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
-        ) : (
-          <ModeIcon aria-hidden />
-        )}
-        {mode.label}
-      </Picker>
-      <Picker label="Modelo" options={models} value={model.value} onSelect={changeModel}>
-        <CpuIcon aria-hidden />
-        <span className="max-sm:hidden">Modelo:</span> {model.label}
-      </Picker>
-      <Picker label="Esforço" options={efforts} value={effort.value} onSelect={changeEffort}>
-        <GaugeIcon aria-hidden />
-        {/* On the phone "Padrão" alone reads as the model's; the name says which setting it is. */}
-        {effort.value === "default" ? (
-          <>
-            <span className="sm:hidden">Esforço</span>
-            <span className="max-sm:hidden">Esforço: Padrão</span>
-          </>
-        ) : (
-          <>
-            <span className="max-sm:hidden">Esforço:</span> {effort.label}
-          </>
-        )}
-      </Picker>
+      {!mobile && (
+        <>
+          <Picker
+            label="Modo"
+            options={modes}
+            value={mode.value}
+            onSelect={changeMode}
+            className={chipClass[mode.value]}
+          >
+            {session.permission_mode === "auto" ? (
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+            ) : (
+              <ModeIcon aria-hidden />
+            )}
+            {mode.label}
+          </Picker>
+          <Picker label="Modelo" options={models} value={model.value} onSelect={changeModel}>
+            <CpuIcon aria-hidden />
+            Modelo: {model.label}
+          </Picker>
+          <Picker label="Esforço" options={efforts} value={effort.value} onSelect={changeEffort}>
+            <GaugeIcon aria-hidden />
+            Esforço: {effort.label}
+          </Picker>
+        </>
+      )}
       {onCommand && <CommandsMenu session={session} onCommand={onCommand} />}
     </div>
   )
@@ -177,7 +192,7 @@ function Picker<T extends string>({
           variant="outline"
           size="sm"
           aria-label={`${label}: ${options.find((o) => o.value === value)?.label}`}
-          className={cn("h-11 gap-1.5 whitespace-nowrap sm:h-8", className)}
+          className={cn("h-8 gap-1.5 whitespace-nowrap", className)}
         >
           {children}
           <ChevronDownIcon aria-hidden className="opacity-60" />
