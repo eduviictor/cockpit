@@ -33,7 +33,7 @@ test.describe("navegação no celular", () => {
       ["Sessões", /\/sessoes$/, "Sessões"],
       ["Uso", /\/uso$/, "Uso"],
       ["Ajustes", /\/ajustes$/, "Ajustes"],
-      ["Painel", /\/$/, "Painel"],
+      ["Painel", /\/$/, "Cockpit"],
     ] as const) {
       await bar.getByRole("link", { name }).click()
       await expect(page).toHaveURL(url)
@@ -79,11 +79,11 @@ test.describe("navegação no celular", () => {
     await expect(page.getByRole("dialog")).toBeVisible()
   })
 
-  test("should leave the header button to the PC and show the brand row on the Painel", async ({ page }) => {
+  test("should leave the header button to the PC and title the Painel with the brand alone", async ({ page }) => {
     await mockApi(page)
     await page.goto("/")
     await expect(page.getByRole("main").getByRole("button", { name: "Nova sessão" })).toBeHidden()
-    await expect(page.getByRole("main").getByText("cockpit", { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName("Cockpit")
   })
 
   test("should show usage and settings on their own screens", async ({ page }) => {
