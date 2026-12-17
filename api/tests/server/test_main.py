@@ -7,14 +7,17 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
+from cockpit.agents.claude_catalog import ClaudeTerminalCatalog
 from cockpit.agents.claude_sdk import ACCOUNTS, CONFIG_DIRS
 from cockpit.push.web_push import WebPushNotifier
 from cockpit.server import main as main_module
 from cockpit.server.app import Remote
 from cockpit.server.release import Releases
+from cockpit.storage.attachments import FolderAttachments
 from cockpit.storage.json_push import JsonPushSubscriptions
 from cockpit.usage.claude_oauth import ClaudeOAuthUsage
 from cockpit.workspace.git import GitWorkspace
+from cockpit.workspace.shell import BashShell
 
 
 class UvicornSpy:
@@ -122,6 +125,11 @@ class TestWiring:
         assert isinstance(registry.now(), datetime)
         assert isinstance(registry._agent, ClaudeSdkAgent)
         assert registry._agent._now is main_module.now
+        attachments = registry._attachments
+        assert isinstance(attachments, FolderAttachments)
+        assert attachments.root == tmp_path / "cockpit" / "anexos"
+        assert registry._agent._readable == [attachments.root]
+        assert isinstance(registry._shell, BashShell)
         assert isinstance(discover, DiscoverSessions)
         assert discover._registry is registry
         catalog = discover._catalog
@@ -382,6 +390,7 @@ class TestMainWiresRemote:
         assert (usage._credentials, usage._keychain) == (expected._credentials, expected._keychain)
         assert isinstance(kwargs.pop("workspace"), GitWorkspace)
         assert kwargs.pop("accounts") == ACCOUNTS
+        assert isinstance(kwargs.pop("catalog"), ClaudeTerminalCatalog)
         assert kwargs == {"remote": remote, "update": update, "releases": releases}
         assert isinstance(push_key, str)
         assert len(push_key) == 87

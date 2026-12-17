@@ -1,4 +1,5 @@
 import dataclasses
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,6 +20,7 @@ from cockpit.agents.claude_catalog import (
     running_terminals_macos,
     to_session,
 )
+from cockpit.agents.claude_sdk import account_env
 from cockpit.core.models import Account, Origin, Session, SessionStatus
 
 MS = int(NOW.timestamp() * 1000)
@@ -378,3 +380,59 @@ class TestClaudeTerminalCatalog:
         sut.scan()
 
         assert asked == [999]
+
+
+def stored(account: Account, claude: str | None) -> Session:
+    return Session(
+        id="s1",
+        title="s1",
+        cwd="/srv/project",
+        account=account,
+        status=SessionStatus.PAUSED,
+        claude_session_id=claude,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+class TestForget:
+    @pytest.fixture
+    def deleted(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str | None]]:
+        calls: list[tuple[str, str | None]] = []
+
+        def fake_delete(session_id: str, directory: str | None = None) -> None:
+            calls.append((session_id, os.environ.get("CLAUDE_CONFIG_DIR")))
+            if session_id == "gone":
+                raise FileNotFoundError(session_id)
+
+        monkeypatch.setattr(claude_catalog, "delete_session", fake_delete)
+        return calls
+
+    @pytest.fixture
+    def sut(self) -> ClaudeTerminalCatalog:
+        return ClaudeTerminalCatalog(lambda: NOW)
+
+    def test_should_delete_the_history_in_the_session_account(
+        self, sut: ClaudeTerminalCatalog, deleted: list[tuple[str, str | None]]
+    ) -> None:
+        sut.forget(stored(Account.WORK, "c1"))
+        with account_env(Account.WORK):
+            work = os.environ.get("CLAUDE_CONFIG_DIR")
+        assert deleted == [("c1", work)]
+
+    def test_should_take_a_history_already_gone(
+        self,
+        sut: ClaudeTerminalCatalog,
+        deleted: list[tuple[str, str | None]],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(logging.INFO, logger=claude_catalog.__name__):
+            sut.forget(stored(Account.WORK, "gone"))
+        assert [d[0] for d in deleted] == ["gone"]
+        assert caplog.messages == ["history of s1 was already gone"]
+
+    def test_should_skip_a_session_that_never_ran(
+        self, sut: ClaudeTerminalCatalog, deleted: list[tuple[str, str | None]]
+    ) -> None:
+        sut.forget(stored(Account.WORK, None))
+        assert deleted == []

@@ -1616,6 +1616,51 @@ test.describe("painel", () => {
       .toEqual([{ archived: true }, { archived: false }])
   })
 
+  test("should delete a paused session after confirming, and only a paused one", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/sessoes/codex")
+    await page.getByRole("button", { name: "Mais ações" }).click()
+    await expect(page.getByRole("menuitem", { name: "Arquivar" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Apagar" })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+
+    await page.goto("/sessoes/gree")
+    await page.getByRole("button", { name: "Mais ações" }).click()
+    await page.getByRole("menuitem", { name: "Apagar" }).click()
+    const confirm = page.getByRole("alertdialog")
+    await expect(confirm).toContainText("Não dá para desfazer")
+    await confirm.getByRole("button", { name: "Cancelar" }).click()
+    expect(api.posts.filter((p) => p.url === "/api/sessions/gree")).toEqual([])
+
+    await page.getByRole("button", { name: "Mais ações" }).click()
+    await page.getByRole("menuitem", { name: "Apagar" }).click()
+    await page.getByRole("alertdialog").getByRole("button", { name: "Apagar sessão" }).click()
+    await expect(page.getByText("Sessão apagada")).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
+    expect(api.posts.filter((p) => p.url === "/api/sessions/gree")).toHaveLength(1)
+  })
+
+  test("should drop a session deleted elsewhere", async ({ page }) => {
+    await mockApi(page)
+    const gree = sessions.find((s) => s.id === "gree")
+    // The stream holds the event until the board is on screen, as a delete on another device would.
+    let release = () => {}
+    const later = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/events", async (route) => {
+      await later
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify({ session: gree, entry: null, removed: true })}\n\n`,
+      })
+    })
+    await page.goto("/")
+    const board = page.getByRole("main")
+    await expect(board.getByText("Vários aparelhos na mesma rede")).toBeVisible()
+    release()
+    await expect(board.getByText("Vários aparelhos na mesma rede")).toHaveCount(0)
+  })
+
   test("should keep terminal sessions out of the menu unless open now", async ({ page }) => {
     await mockApi(page, { list: fullBoard })
     await page.goto("/")

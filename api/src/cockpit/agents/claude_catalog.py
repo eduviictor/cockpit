@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from claude_agent_sdk import SDKSessionInfo, list_sessions
+from claude_agent_sdk import SDKSessionInfo, delete_session, list_sessions
 from pydantic import BaseModel
 
 from cockpit.agents.claude_sdk import ACCOUNTS, CONFIG_DIRS, DEFAULT_ACCOUNT, account_env
@@ -210,6 +210,15 @@ class ClaudeTerminalCatalog:
         if _ON_MACOS and not self._proc.is_dir():
             return running_terminals_macos(self._own_pid)
         return running_terminals(self._proc, self._own_pid)
+
+    def forget(self, session: Session) -> None:
+        if session.claude_session_id is None:
+            return
+        with account_env(session.account):
+            try:
+                delete_session(session.claude_session_id)
+            except FileNotFoundError:
+                logger.info("history of %s was already gone", session.id)
 
     def scan(self) -> list[Session]:
         sessions = [s for account in ACCOUNTS for s in self._recent(account)]
