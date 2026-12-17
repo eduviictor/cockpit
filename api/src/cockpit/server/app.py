@@ -18,6 +18,7 @@ from cockpit.app.change_effort import ChangeEffort
 from cockpit.app.change_model import ChangeModel
 from cockpit.app.change_permission_mode import ChangePermissionMode
 from cockpit.app.create_session import CreateSession
+from cockpit.app.delete_session import DeleteSession
 from cockpit.app.get_changes import GetChanges
 from cockpit.app.get_conversation import GetConversation
 from cockpit.app.get_plan_usage import GetPlanUsage
@@ -72,7 +73,7 @@ from cockpit.core.models import (
     Session,
     Upload,
 )
-from cockpit.core.ports import PushSubscriptions, UsageSource, Workspace
+from cockpit.core.ports import PushSubscriptions, SessionCatalog, UsageSource, Workspace
 from cockpit.server.release import Releases, Version
 
 logger = logging.getLogger(__name__)
@@ -241,6 +242,7 @@ def create_app(
     subscriptions: PushSubscriptions | None = None,
     usage: UsageSource | None = None,
     workspace: Workspace | None = None,
+    catalog: SessionCatalog | None = None,
     home: Path | None = None,
     accounts: Sequence[Account] = tuple(Account),
 ) -> FastAPI:
@@ -399,6 +401,12 @@ def create_app(
     @app.post("/api/sessions/{session_id}/seen")
     async def see(session_id: str) -> Session:
         return SeeSession(registry)(session_id)
+
+    @app.delete("/api/sessions/{session_id}", status_code=204)
+    async def delete(session_id: str) -> None:
+        if catalog is None:
+            raise NotSupervisedError
+        await DeleteSession(registry, catalog)(session_id)
 
     @app.post("/api/sessions/{session_id}/pin")
     async def pin(session_id: str, body: Pinned) -> Session:

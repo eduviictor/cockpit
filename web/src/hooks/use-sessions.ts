@@ -84,6 +84,12 @@ export function useSessions() {
     )
   }, [])
 
+  const drop = useCallback((id: string) => {
+    setState((current) =>
+      current.status === "ready" ? { status: "ready", sessions: current.sessions.filter((s) => s.id !== id) } : current,
+    )
+  }, [])
+
   useEffect(() => {
     fetchSessions()
     let events: EventSource | undefined
@@ -116,6 +122,10 @@ export function useSessions() {
       events.onmessage = (message: MessageEvent<string>) => {
         heard()
         const event = JSON.parse(message.data) as SessionEvent
+        if (event.removed) {
+          drop(event.session.id)
+          return
+        }
         apply(event.session)
         if (event.entry?.kind === "assistant" || event.session.status !== "running") setWriting(event.session.id, "")
         if (event.entry) for (const listener of entryListeners) listener(event.session.id, event.entry)
@@ -141,7 +151,7 @@ export function useSessions() {
       events?.close()
       document.removeEventListener("visibilitychange", onVisible)
     }
-  }, [fetchSessions, apply])
+  }, [fetchSessions, apply, drop])
 
   return { state, reload, apply }
 }

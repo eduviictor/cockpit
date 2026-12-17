@@ -66,6 +66,8 @@ _HOLD_CHECK_SECONDS = 1.0
 class SessionEvent(BaseModel):
     session: Session
     entry: ChatEntry | None = None
+    # The session is gone: the page drops it instead of updating it.
+    removed: bool = False
 
 
 class TextEvent(BaseModel):
@@ -632,6 +634,27 @@ class SessionRegistry:
         session = self.get(session_id)
         session.see(self._now())
         self._publish(session)
+        return session
+
+    async def remove(self, session_id: str) -> Session:
+        """Out of the cockpit for good, with its attachments; the caller wipes its CLI history."""
+        session = self.get(session_id)
+        if session.live_in_terminal:
+            raise LiveInTerminalError(session_id)
+        # Under the lock: a resume in flight would bring the CLI back in the middle.
+        async with self._lifecycle(session_id):
+            if session.is_open or session_id in self._handles or self._runs.get(session_id):
+                raise InvalidStateError(session.status)
+            self._sessions.pop(session_id, None)
+            self._terminal.pop(session_id, None)
+            for cache in (self._entries, self._ran, self._carried, self._writing):
+                cache.pop(session_id, None)
+            self._save()
+            event = SessionEvent(session=session.model_copy(deep=True), removed=True)
+            for queue in self._subscribers:
+                queue.put_nowait(event)
+        if self._attachments is not None:
+            self._attachments.delete(session_id)
         return session
 
     def pin(self, session_id: str, pinned: bool) -> Session:

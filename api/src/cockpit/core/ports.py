@@ -111,6 +111,10 @@ class SessionCatalog(Protocol):
 
     def scan(self) -> list[Session]: ...
 
+    def forget(self, session: Session) -> None:
+        """Deletes the session's CLI history for good; one already gone is fine."""
+        ...
+
 
 class SessionStore(Protocol):
     def load(self) -> list[Session]: ...
@@ -154,3 +158,7 @@ class Attachments(Protocol):
     """Where attached files are kept, outside the session's folder."""
 
     def save(self, session_id: str, name: str, content: bytes) -> AttachedFile: ...
+
+    def delete(self, session_id: str) -> None:
+        """Every file a session got; none is fine."""
+        ...

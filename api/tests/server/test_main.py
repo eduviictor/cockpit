@@ -7,6 +7,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
+from cockpit.agents.claude_catalog import ClaudeTerminalCatalog
 from cockpit.agents.claude_sdk import ACCOUNTS, CONFIG_DIRS
 from cockpit.push.web_push import WebPushNotifier
 from cockpit.server import main as main_module
@@ -382,6 +383,7 @@ class TestMainWiresRemote:
         assert (usage._credentials, usage._keychain) == (expected._credentials, expected._keychain)
         assert isinstance(kwargs.pop("workspace"), GitWorkspace)
         assert kwargs.pop("accounts") == ACCOUNTS
+        assert isinstance(kwargs.pop("catalog"), ClaudeTerminalCatalog)
         assert kwargs == {"remote": remote, "update": update, "releases": releases}
         assert isinstance(push_key, str)
         assert len(push_key) == 87

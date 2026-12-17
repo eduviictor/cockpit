@@ -1,4 +1,5 @@
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def safe_name(name: str) -> str:
     return stem.encode()[:room].decode(errors="ignore") + extension
 
 
-# shortcut: nothing deletes old attachments (not even archiving); add a cleanup if the folder grows.
+# shortcut: only deleting a session clears its attachments (archiving keeps them); add a cleanup if
+# the folder grows.
 class FolderAttachments:
     def __init__(self, root: Path) -> None:
         self._root = root
@@ -43,3 +45,11 @@ class FolderAttachments:
         path = folder / safe_name(name)
         path.write_bytes(content)
         return AttachedFile(name=path.name, path=str(path))
+
+    def delete(self, session_id: str) -> None:
+        folder = self._root / session_id
+        # An id is never a path, but a bad one must not reach outside the root.
+        if folder.parent != self._root or session_id in ("", ".", ".."):
+            raise ValueError(f"not a session id: {session_id!r}")
+        if folder.is_dir():
+            shutil.rmtree(folder)

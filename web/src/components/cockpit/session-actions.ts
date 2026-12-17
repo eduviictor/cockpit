@@ -33,3 +33,17 @@ export async function pinSession(id: string, pinned: boolean, apply: Apply) {
     failure(error, pinned ? "Não deu para fixar. Tente de novo." : "Não deu para desafixar. Tente de novo.")
   }
 }
+
+// True once the session is gone, even if an earlier tap already deleted it.
+export async function deleteSession(id: string): Promise<boolean> {
+  try {
+    await api.remove(id)
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === "session_not_found")) {
+      failure(error, "Não deu para apagar. Tente de novo.")
+      return false
+    }
+  }
+  toast.success("Sessão apagada")
+  return true
+}

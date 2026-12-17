@@ -42,6 +42,7 @@ from cockpit.core.models import (
     TaskKind,
 )
 from cockpit.core.ports import PermissionDecision
+from cockpit.storage.attachments import FolderAttachments
 
 LATER = NOW + timedelta(minutes=1)
 CLOSED = PermissionDecision(allow=False, message="Sessão encerrada.")
@@ -2195,3 +2196,53 @@ class TestQueuedTurns:
             return sut.get("a")
 
         assert run(scenario()).status is SessionStatus.WAITING
+
+
+class TestRemove:
+    def test_should_remove_a_paused_session_for_good_and_publish_it(
+        self, agent: FakeAgent, tmp_path: Path
+    ) -> None:
+        store = InMemoryStore([saved("a"), saved("b")])
+        attachments = FolderAttachments(tmp_path / "anexos")
+        attachments.save("a", "nota.txt", b"oi")
+        attachments.save("b", "nota.txt", b"oi")
+        sut = SessionRegistry(agent, store, lambda: NOW, attachments=attachments)
+        queue = sut.subscribe()
+
+        assert run(sut.remove("a")).id == "a"
+
+        event = next_event(queue)
+        assert (event.session.id, event.removed) == ("a", True)
+        assert [s.id for s in store.load()] == ["b"]
+        assert [s.id for s in sut.all()] == ["b"]
+        assert not (tmp_path / "anexos" / "a").exists()
+        assert (tmp_path / "anexos" / "b").is_dir()
+        with pytest.raises(SessionNotFoundError):
+            sut.get("a")
+
+    def test_should_refuse_an_open_session_and_keep_it(
+        self, sut: SessionRegistry, agent: FakeAgent
+    ) -> None:
+        async def scenario() -> None:
+            await waiting(sut, "a")
+            await sut.remove("a")
+
+        with pytest.raises(InvalidStateError):
+            run(scenario())
+        assert sut.get("a").id == "a"
+
+    def test_should_refuse_a_session_still_open_in_the_terminal(self, sut: SessionRegistry) -> None:
+        sut.merge_terminal([terminal("t", live=True)])
+        with pytest.raises(LiveInTerminalError):
+            run(sut.remove("t"))
+        assert sut.get("t").id == "t"
+
+    def test_should_remove_a_closed_terminal_session(self, sut: SessionRegistry) -> None:
+        sut.merge_terminal([terminal("t")])
+        assert run(sut.remove("t")).id == "t"
+        with pytest.raises(SessionNotFoundError):
+            sut.get("t")
+
+    def test_should_say_an_unknown_session_is_gone(self, sut: SessionRegistry) -> None:
+        with pytest.raises(SessionNotFoundError):
+            run(sut.remove("nope"))

@@ -366,6 +366,10 @@ export async function mockApi(
   )
   await page.route("**/api/sessions**", async (route: Route) => {
     const request = route.request()
+    if (request.method() === "DELETE") {
+      api.posts.push({ url: new URL(request.url()).pathname, body: { deleted: true } })
+      return route.fulfill({ status: 204, body: "" })
+    }
     const url = new URL(request.url())
     if (request.method() === "POST") {
       const body = request.postDataJSON() as Fixture

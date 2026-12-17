@@ -104,7 +104,8 @@ export type ChatEntry = {
 
 export type CommandRun = { id: string; running: boolean; exit_code: number | null; stopped: boolean }
 
-export type SessionEvent = { session: Session; entry: ChatEntry | null }
+// removed: the session was deleted, so the page drops it.
+export type SessionEvent = { session: Session; entry: ChatEntry | null; removed?: boolean }
 
 // A piece of the message being written; start replaces what came before.
 export type TextEvent = { session_id: string; text: string; start: boolean }
@@ -127,11 +128,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, body?: unknown, method?: "DELETE"): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
@@ -204,6 +205,7 @@ export const api = {
   restart: (id: string) => request<Session>(`/sessions/${id}/restart`, {}),
   mcpServers: (id: string) => request<McpServer[]>(`/sessions/${id}/mcp`),
   archive: (id: string, archived: boolean) => request<Session>(`/sessions/${id}/archive`, { archived }),
+  remove: (id: string) => request<null>(`/sessions/${id}`, undefined, "DELETE"),
   pin: (id: string, pinned: boolean) => request<Session>(`/sessions/${id}/pin`, { pinned }),
   see: (id: string) => request<Session>(`/sessions/${id}/seen`, {}),
   rename: (id: string, title: string) => request<Session>(`/sessions/${id}/title`, { title }),

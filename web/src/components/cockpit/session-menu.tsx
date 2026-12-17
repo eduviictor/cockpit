@@ -12,10 +12,22 @@ import {
   PinIcon,
   PinOffIcon,
   PlayIcon,
+  Trash2Icon,
 } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -34,7 +46,7 @@ import { api, type Session } from "@/lib/api"
 
 import { ChangesSheet } from "./changes-sheet"
 import { efforts, models, modes, useSettingChanges } from "./session-settings"
-import { archiveSession, failure, pinSession } from "./session-actions"
+import { archiveSession, deleteSession, failure, pinSession } from "./session-actions"
 
 const TITLE_LIMIT = 60
 const item = "min-h-11 gap-3 px-3"
@@ -125,8 +137,37 @@ export function SessionMenu({
   const auto = session.permission_mode === "auto"
   const { mode, changeMode, changeModel, changeEffort } = useSettingChanges(session, onChange)
 
+  const [deleting, setDeleting] = useState(false)
+  const router = useRouter()
+  // Only a closed session: one running would lose its CLI mid turn.
+  const deletable = (session.status === "paused" || session.status === "crashed") && !session.live_in_terminal
   const archive = (archived: boolean) => archiveSession(session.id, archived, onChange)
   const pin = () => pinSession(session.id, !session.pinned, onChange)
+
+  const isolated = session.cwd.includes("/.claude/worktrees/")
+  const confirm = (
+    <AlertDialog open={deleting} onOpenChange={setDeleting}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Apagar “{session.title}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            A conversa e os anexos somem do cockpit e do Claude Code. Não dá para desfazer.
+            {isolated && " A cópia isolada fica na pasta dela; apague pelo git quando quiser."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11">Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="min-h-11"
+            onClick={() => void deleteSession(session.id).then((gone) => gone && router.push("/"))}
+          >
+            Apagar sessão
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
 
   function pick(action: () => void) {
     setSheet(false)
@@ -202,8 +243,13 @@ export function SessionMenu({
                   Desarquivar
                 </SheetAction>
               ) : (
-                <SheetAction icon={ArchiveIcon} danger onClick={() => pick(() => void archive(true))}>
+                <SheetAction icon={ArchiveIcon} onClick={() => pick(() => void archive(true))}>
                   Arquivar
+                </SheetAction>
+              )}
+              {deletable && (
+                <SheetAction icon={Trash2Icon} danger onClick={() => pick(() => setDeleting(true))}>
+                  Apagar
                 </SheetAction>
               )}
             </div>
@@ -211,6 +257,7 @@ export function SessionMenu({
         </Sheet>
         <ChangesSheet sessionId={session.id} open={changes} onOpenChange={setChanges} />
         {renaming && <RenameDialog session={session} onClose={() => setRenaming(false)} onChange={onChange} />}
+        {confirm}
       </>
     )
 
@@ -242,10 +289,17 @@ export function SessionMenu({
               Arquivar
             </DropdownMenuItem>
           )}
+          {deletable && (
+            <DropdownMenuItem className={item} variant="destructive" onSelect={() => setDeleting(true)}>
+              <Trash2Icon />
+              Apagar
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ChangesSheet sessionId={session.id} open={changes} onOpenChange={setChanges} />
       {renaming && <RenameDialog session={session} onClose={() => setRenaming(false)} onChange={onChange} />}
+      {confirm}
     </>
   )
 }

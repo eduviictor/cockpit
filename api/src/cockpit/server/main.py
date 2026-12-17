@@ -107,7 +107,8 @@ def main() -> None:
     if host is not None:
         for stray in sorted(found - registry.reattaching):
             asyncio.run(kill(host, stray))
-    discover = DiscoverSessions(registry, ClaudeTerminalCatalog(now))
+    catalog = ClaudeTerminalCatalog(now)
+    discover = DiscoverSessions(registry, catalog)
     app = create_app(
         registry,
         discover,
@@ -119,6 +120,7 @@ def main() -> None:
         usage=ClaudeOAuthUsage.for_folders({a: CONFIG_DIRS.get(a) for a in ACCOUNTS}),
         accounts=ACCOUNTS,
         workspace=GitWorkspace(),
+        catalog=catalog,
     )
     # Open event streams never end on their own; without a cap a deploy would hang.
     uvicorn.run(app, host=HOST, port=PORT, log_level="info", timeout_graceful_shutdown=3)

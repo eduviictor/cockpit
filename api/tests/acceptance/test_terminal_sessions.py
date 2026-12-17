@@ -45,6 +45,9 @@ class FakeCatalog:
     def scan(self) -> list[Session]:
         return [s.model_copy(deep=True) for s in self.sessions]
 
+    def forget(self, session: Session) -> None:
+        self.sessions = [s for s in self.sessions if s.id != session.id]
+
 
 @pytest.fixture
 def catalog() -> FakeCatalog:

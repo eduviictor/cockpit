@@ -672,6 +672,10 @@ class TestArchiveAndRename:
         assert sut.post(url, json={"pinned": True}).json()["pinned"] is True
         assert sut.post(url, json={"pinned": False}).json()["pinned"] is False
 
+    def test_should_say_delete_needs_the_history(self, sut: TestClient) -> None:
+        response = sut.delete(f"/api/sessions/{self.id}")
+        assert (response.status_code, response.json()) == (404, {"error": "not_supervised"})
+
     def test_should_rename_with_a_trimmed_title(self, sut: TestClient) -> None:
         response = sut.post(f"/api/sessions/{self.id}/title", json={"title": "  Novo nome  "})
         assert response.json()["title"] == "Novo nome"
@@ -790,3 +794,54 @@ class TestCreateSessionOnce:
         body = {"cwd": str(tmp_path), "account": "work", "prompt": "Oi", "request_id": "x" * 65}
 
         assert sut.post("/api/sessions", json=body).status_code == 422
+
+
+class ForgettingCatalog:
+    def __init__(self) -> None:
+        self.forgotten: list[str] = []
+
+    def scan(self) -> list[Session]:
+        return []
+
+    def forget(self, session: Session) -> None:
+        self.forgotten.append(session.id)
+
+
+class TestDelete:
+    @pytest.fixture
+    def catalog(self) -> ForgettingCatalog:
+        return ForgettingCatalog()
+
+    @pytest.fixture
+    def sut(self, catalog: ForgettingCatalog, tmp_path: Path) -> TestClient:
+        at = datetime(2026, 12, 6, tzinfo=UTC)
+        paused = Session(
+            id="p1",
+            title="p1",
+            cwd=str(tmp_path),
+            account=Account.WORK,
+            status=SessionStatus.PAUSED,
+            claude_session_id="c1",
+            created_at=at,
+            updated_at=at,
+        )
+        registry = SessionRegistry(FakeAgent(), InMemoryStore([paused]), lambda: at)
+        self.id = "p1"
+        return TestClient(create_app(registry, catalog=catalog), base_url=LOCAL)
+
+    def test_should_delete_once_and_then_say_it_is_gone(
+        self, sut: TestClient, catalog: ForgettingCatalog
+    ) -> None:
+        assert sut.delete(f"/api/sessions/{self.id}").status_code == 204
+        assert catalog.forgotten == [self.id]
+        again = sut.delete(f"/api/sessions/{self.id}")
+        assert (again.status_code, again.json()) == (404, {"error": "session_not_found"})
+        assert catalog.forgotten == [self.id]
+
+    def test_should_refuse_an_open_session(
+        self, sut: TestClient, catalog: ForgettingCatalog
+    ) -> None:
+        assert sut.post(f"/api/sessions/{self.id}/resume", json={}).status_code == 200
+        response = sut.delete(f"/api/sessions/{self.id}")
+        assert (response.status_code, response.json()) == (409, {"error": "invalid_state"})
+        assert catalog.forgotten == []

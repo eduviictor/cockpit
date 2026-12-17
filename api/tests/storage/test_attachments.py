@@ -22,6 +22,22 @@ class TestFolderAttachments:
         assert path.parent.parent == sut.root / "s1"
         assert path.parent.stat().st_mode & 0o777 == 0o700
 
+    def test_should_delete_only_the_session_folder(self, sut: FolderAttachments) -> None:
+        sut.save("s1", "a.csv", b"1")
+        kept = Path(sut.save("s2", "a.csv", b"2").path)
+        sut.delete("s1")
+        assert not (sut.root / "s1").exists()
+        assert kept.read_bytes() == b"2"
+
+    def test_should_take_a_session_with_no_files(self, sut: FolderAttachments) -> None:
+        sut.delete("nada")
+        assert sut.root.is_dir()
+
+    @pytest.mark.parametrize("bad", ["", ".", "..", "../x", "a/b"])
+    def test_should_refuse_an_id_that_is_a_path(self, sut: FolderAttachments, bad: str) -> None:
+        with pytest.raises(ValueError, match="not a session id"):
+            sut.delete(bad)
+
     def test_should_keep_two_files_with_the_same_name(self, sut: FolderAttachments) -> None:
         first, second = sut.save("s1", "a.csv", b"1"), sut.save("s1", "a.csv", b"2")
         assert first.path != second.path

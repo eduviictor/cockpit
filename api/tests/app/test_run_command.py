@@ -434,3 +434,20 @@ class TestRunCommand:
 
         with pytest.raises(InvalidStateError):
             run(scenario())
+
+
+class TestRemoveWhileACommandRuns:
+    def test_should_refuse_until_the_command_ends(
+        self, sut: SessionRegistry, shell: FakeShell
+    ) -> None:
+        shell.gate = asyncio.Event()
+
+        async def scenario() -> None:
+            await sut.resume("a")
+            await sut.run_command("a", "npm run dev")
+            await shell.started.wait()
+            await sut.pause("a")
+            await sut.remove("a")
+
+        with pytest.raises(InvalidStateError):
+            run(scenario())
