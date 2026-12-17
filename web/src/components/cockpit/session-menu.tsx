@@ -9,6 +9,8 @@ import {
   type LucideIcon,
   PauseIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   PlayIcon,
 } from "lucide-react"
 import { useState } from "react"
@@ -28,18 +30,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { api, ApiError, type Session } from "@/lib/api"
+import { api, type Session } from "@/lib/api"
 
 import { ChangesSheet } from "./changes-sheet"
 import { efforts, models, modes, useSettingChanges } from "./session-settings"
-import { liveHint } from "./status"
+import { archiveSession, failure, pinSession } from "./session-actions"
 
 const TITLE_LIMIT = 60
 const item = "min-h-11 gap-3 px-3"
-
-function failure(error: unknown, fallback: string) {
-  toast.error(error instanceof ApiError && error.code === "live_in_terminal" ? liveHint : fallback)
-}
 
 function Segmented({
   label,
@@ -127,19 +125,8 @@ export function SessionMenu({
   const auto = session.permission_mode === "auto"
   const { mode, changeMode, changeModel, changeEffort } = useSettingChanges(session, onChange)
 
-  async function archive(archived: boolean) {
-    try {
-      onChange(await api.archive(session.id, archived))
-      if (archived)
-        toast.success("Sessão arquivada", {
-          description: "Ela sai do painel até você retomar.",
-          action: { label: "Desfazer", onClick: () => void archive(false) },
-        })
-      else toast.success("Sessão de volta ao painel")
-    } catch (error) {
-      failure(error, archived ? "Não deu para arquivar. Tente de novo." : "Não deu para desarquivar. Tente de novo.")
-    }
-  }
+  const archive = (archived: boolean) => archiveSession(session.id, archived, onChange)
+  const pin = () => pinSession(session.id, !session.pinned, onChange)
 
   function pick(action: () => void) {
     setSheet(false)
@@ -199,6 +186,9 @@ export function SessionMenu({
               <SheetAction icon={GitCompareArrowsIcon} onClick={() => pick(() => setChanges(true))}>
                 Ver mudanças
               </SheetAction>
+              <SheetAction icon={session.pinned ? PinOffIcon : PinIcon} onClick={() => pick(() => void pin())}>
+                {session.pinned ? "Desafixar" : "Fixar no topo"}
+              </SheetAction>
               <SheetAction icon={PencilIcon} onClick={() => pick(() => setRenaming(true))}>
                 Renomear
               </SheetAction>
@@ -232,6 +222,10 @@ export function SessionMenu({
           <DropdownMenuItem className={item} onSelect={() => setChanges(true)}>
             <GitCompareArrowsIcon />
             Ver mudanças
+          </DropdownMenuItem>
+          <DropdownMenuItem className={item} onSelect={() => void pin()}>
+            {session.pinned ? <PinOffIcon /> : <PinIcon />}
+            {session.pinned ? "Desafixar" : "Fixar no topo"}
           </DropdownMenuItem>
           <DropdownMenuItem className={item} onSelect={() => setRenaming(true)}>
             <PencilIcon />

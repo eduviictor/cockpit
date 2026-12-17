@@ -667,6 +667,11 @@ class TestArchiveAndRename:
         assert sut.post(url, json={"archived": True}).json()["archived"] is True
         assert sut.post(url, json={"archived": False}).json()["archived"] is False
 
+    def test_should_pin_and_unpin(self, sut: TestClient) -> None:
+        url = f"/api/sessions/{self.id}/pin"
+        assert sut.post(url, json={"pinned": True}).json()["pinned"] is True
+        assert sut.post(url, json={"pinned": False}).json()["pinned"] is False
+
     def test_should_rename_with_a_trimmed_title(self, sut: TestClient) -> None:
         response = sut.post(f"/api/sessions/{self.id}/title", json={"title": "  Novo nome  "})
         assert response.json()["title"] == "Novo nome"

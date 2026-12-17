@@ -86,6 +86,19 @@ test.describe("conversa no celular", () => {
     await expect(page.getByLabel("Trabalhando")).toHaveText(/^Trabalhando\s*1m 12s/)
   })
 
+  test("should pin from the sheet and list it first in Sessões", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/sessoes/webhook")
+    await page.getByRole("button", { name: "Mais ações" }).tap()
+    await page.getByRole("button", { name: "Fixar no topo" }).tap()
+    await expect.poll(() => api.posts).toContainEqual({ url: "/api/sessions/webhook/pin", body: { pinned: true } })
+    await mockApi(page, { list: sessions.map((s) => (s.id === "webhook" ? { ...s, pinned: true } : s)) })
+    await page.goto("/sessoes")
+    const first = page.getByRole("main").getByRole("region").first()
+    await expect(first).toHaveAccessibleName("Fixadas")
+    await expect(first).toContainText("Webhook de pagamentos")
+  })
+
   test("should archive from the sheet", async ({ page }) => {
     const api = await mockApi(page)
     await page.goto("/sessoes/webhook")

@@ -16,6 +16,7 @@ import { formatAgo } from "@/lib/format"
 import { AppShell } from "./app-shell"
 import { columns } from "./cockpit"
 import { shownHandoff } from "./handoff"
+import { archiveSession } from "./session-actions"
 import { activityText, groupByFolder } from "./sessions-sidebar"
 import { markStatus, needsYou, stalledFor, StatusMark } from "./status"
 import { SwipeRow } from "./swipe-row"
@@ -82,17 +83,8 @@ export function SessionsPage() {
       ? change(api.resume(s.id), "Sessão retomada", "Não deu para retomar a sessão. Tente de novo.")
       : change(api.pause(s.id), "Sessão pausada", "Não deu para pausar a sessão. Tente de novo.")
 
-  // Same as the session menu: archiving is undone from the toast, not confirmed up front.
-  async function archive(s: Session, archived: boolean) {
-    try {
-      apply(await api.archive(s.id, archived))
-      if (archived)
-        toast.success("Sessão arquivada", { action: { label: "Desfazer", onClick: () => void archive(s, false) } })
-      else toast.success("Sessão de volta ao painel")
-    } catch {
-      toast.error(archived ? "Não deu para arquivar. Tente de novo." : "Não deu para desarquivar. Tente de novo.")
-    }
-  }
+  const pinned = shown.filter((s) => s.pinned)
+  const archive = (s: Session, archived: boolean) => archiveSession(s.id, archived, apply)
 
   return (
     <AppShell sessions={sessions} onChange={apply}>
@@ -144,11 +136,19 @@ export function SessionsPage() {
             description="Troque o filtro ou limpe a busca para ver as outras."
           />
         )}
-        {groupByFolder(shown).map(([cwd, items]) => (
-          <section key={cwd} aria-label={folderName(cwd)}>
+        {[
+          ...(pinned.length > 0 ? [{ key: "pinned", title: "Fixadas", account: null, items: pinned }] : []),
+          ...groupByFolder(shown.filter((s) => !s.pinned)).map(([cwd, items]) => ({
+            key: cwd,
+            title: folderName(cwd),
+            account: accountLabel[items[0].account],
+            items,
+          })),
+        ].map(({ key, title, account, items }) => (
+          <section key={key} aria-label={title}>
             <h2 className="flex items-baseline gap-2 pb-1 text-xs font-medium text-muted-foreground">
-              <span className="truncate font-mono">{folderName(cwd)}</span>
-              <span className="ml-auto shrink-0">{accountLabel[items[0].account]}</span>
+              <span className={cn("truncate", account && "font-mono")}>{title}</span>
+              {account && <span className="ml-auto shrink-0">{account}</span>}
             </h2>
             {items.map((session) => (
               <SwipeRow

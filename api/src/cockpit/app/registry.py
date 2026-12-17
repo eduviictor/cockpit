@@ -589,6 +589,12 @@ class SessionRegistry:
         self._publish(session)
         return session
 
+    def pin(self, session_id: str, pinned: bool) -> Session:
+        session = self._own(session_id)
+        session.pinned = pinned
+        self._publish(session)
+        return session
+
     def rename(self, session_id: str, title: str) -> Session:
         session = self._own(session_id)
         session.title = title
