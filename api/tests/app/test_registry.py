@@ -1357,6 +1357,15 @@ class TestArchiveAndRename:
         assert sut.rename("a", "Webhook novo").title == "Webhook novo"
         assert store.load()[0].title == "Webhook novo"
 
+    def test_should_pin_keep_it_and_publish(self, agent: FakeAgent) -> None:
+        store = InMemoryStore([saved("a")])
+        sut = SessionRegistry(agent, store, lambda: NOW)
+        queue = sut.subscribe()
+        assert sut.pin("a", pinned=True).pinned is True
+        assert next_event(queue).session.pinned is True
+        assert store.load()[0].pinned is True
+        assert sut.pin("a", pinned=False).pinned is False
+
     def test_should_mark_seen_keep_it_and_publish(self, agent: FakeAgent) -> None:
         store = InMemoryStore([saved("a")])
         sut = SessionRegistry(agent, store, lambda: NOW)
@@ -1371,6 +1380,11 @@ class TestArchiveAndRename:
         assert session.origin is Origin.COCKPIT
         assert sut.merge_terminal([terminal("t")]) == []
         assert sut.get("t").title == "Do terminal"
+
+    def test_should_adopt_a_terminal_session_to_pin_it(self, sut: SessionRegistry) -> None:
+        sut.merge_terminal([terminal("t")])
+        assert sut.pin("t", pinned=True).origin is Origin.COCKPIT
+        assert sut.merge_terminal([terminal("t")]) == []
 
     def test_should_adopt_a_terminal_session_to_archive_it(self, sut: SessionRegistry) -> None:
         sut.merge_terminal([terminal("t")])

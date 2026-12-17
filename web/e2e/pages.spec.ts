@@ -283,13 +283,54 @@ test.describe("painel", () => {
     const api = await mockApi(page, { list: queuedSessions, conversation: queuedRun })
     await page.goto("/sessoes/codex")
     const queue = page.getByRole("region", { name: "Na fila" })
-    await expect(queue).toContainText("Na fila (2)")
-    await expect(queue.getByText(/^Depois disso|^E atualiza/)).toHaveCount(2)
-    await queue.getByRole("button", { name: "Ler a fila agora" }).click()
+    await expect(queue.getByRole("button", { name: /^Depois disso|^E atualiza/ })).toHaveCount(2)
+    // The actions wait for a tap on the message.
+    await expect(queue.getByRole("button", { name: "Enviar agora" })).toHaveCount(0)
+    await queue.getByRole("button", { name: /^Depois disso/ }).click()
+    await queue.getByRole("button", { name: "Enviar agora" }).click()
     await expect.poll(() => api.posts).toContainEqual({ url: "/api/sessions/codex/queue/read", body: {} })
-    await queue.getByRole("button", { name: "Tirar da fila" }).last().click()
+    await queue.getByRole("button", { name: /^E atualiza/ }).click()
+    await queue.getByRole("button", { name: "Tirar da fila" }).click()
     await expect.poll(() => api.posts).toContainEqual({ url: "/api/sessions/codex/queue/q-readme/cancel", body: {} })
     expect(api.posts.map((p) => p.url)).not.toContain("/api/sessions/codex/interrupt")
+  })
+
+  test("should keep the page itself from scrolling under a long running conversation", async ({ page }) => {
+    const running = {
+      kind: "tool_use",
+      text: "Rodar a suíte inteira",
+      at: NOW.toISOString(),
+      tool: "Bash",
+      detail: "pytest",
+    }
+    await mockApi(page, { conversation: [...longConversation, running] })
+    await page.goto("/sessoes/codex")
+    await expect(page.getByText("Rodando há")).toBeAttached()
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      page.viewportSize()?.height ?? 0,
+    )
+  })
+
+  test("should take a queued message back to the box to edit it, ahead of the draft", async ({ page }) => {
+    const api = await mockApi(page, { list: queuedSessions, conversation: queuedRun })
+    await page.goto("/sessoes/codex")
+    const box = page.getByRole("textbox", { name: "Mensagem" })
+    await box.fill("e o changelog")
+    const queue = page.getByRole("region", { name: "Na fila" })
+    await queue.getByRole("button", { name: /^Depois disso/ }).click()
+    await queue.getByRole("button", { name: "Editar" }).click()
+    await expect.poll(() => api.posts).toContainEqual({ url: "/api/sessions/codex/queue/q-lint/cancel", body: {} })
+    await expect(box).toHaveValue("Depois disso, roda o lint também.\n\ne o changelog")
+    await expect(box).toBeFocused()
+  })
+
+  test("should keep a long queued message on one line inside the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockApi(page, { list: queuedSessions, conversation: queuedRun })
+    await page.goto("/sessoes/codex")
+    const line = await page.getByRole("button", { name: /^E atualiza/ }).boundingBox()
+    expect(line?.x).toBeGreaterThanOrEqual(16)
+    expect(line?.height).toBeLessThan(40)
   })
 
   test("should read the queue with Ctrl+Enter on an empty box", async ({ page }) => {
@@ -1351,7 +1392,7 @@ test.describe("painel", () => {
     await page.goto("/sessoes/webhook")
     await page.getByRole("searchbox", { name: "Buscar sessão" }).fill("ocr")
     const found = page.getByRole("list", { name: "Resultados da busca" })
-    await expect(found.getByRole("button")).toHaveCount(1)
+    await expect(found.getByRole("listitem")).toHaveCount(1)
     await found.getByRole("button", { name: /Spike de OCR/ }).click()
     await expect(page).toHaveURL(/\/sessoes\/arq-1$/)
   })
@@ -1524,6 +1565,34 @@ test.describe("painel", () => {
     await expect(page.getByRole("heading", { name: "Painel" })).toBeVisible()
     await expect(page.getByText("Atualizado")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Atualizar" })).toHaveCount(0)
+  })
+
+  test("should pin a session to the top of the menu and back", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/")
+    const menu = page.locator("[data-sidebar=content]")
+    const row = menu.getByRole("listitem").filter({ hasText: "Tela de evals" })
+    await row.getByRole("button", { name: "Fixar no topo" }).click()
+    await expect.poll(() => api.posts).toContainEqual({ url: "/api/sessions/evals/pin", body: { pinned: true } })
+    const pinned = menu.getByRole("list", { name: "Fixadas" })
+    await expect(pinned).toContainText("Tela de evals")
+    // Out of its folder: the session shows once.
+    await expect(menu.getByText("Tela de evals: modo escuro")).toHaveCount(1)
+    await pinned.getByRole("button", { name: "Desafixar" }).click()
+    await expect(menu.getByRole("list", { name: "Fixadas" })).toHaveCount(0)
+  })
+
+  test("should archive from the menu row and undo it", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/")
+    const row = page.locator("[data-sidebar=content]").getByRole("listitem").filter({ hasText: "Tela de evals" })
+    await row.hover()
+    await row.getByRole("button", { name: "Arquivar" }).click()
+    await expect(page.getByText("Sessão arquivada")).toBeVisible()
+    await page.getByRole("button", { name: "Desfazer" }).click()
+    await expect
+      .poll(() => api.posts.filter((p) => p.url.endsWith("/archive")).map((p) => p.body))
+      .toEqual([{ archived: true }, { archived: false }])
   })
 
   test("should keep terminal sessions out of the menu unless open now", async ({ page }) => {

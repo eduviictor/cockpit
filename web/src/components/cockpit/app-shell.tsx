@@ -44,6 +44,7 @@ export function AppShell({
         now={now}
         activeId={activeId}
         onOpen={open}
+        onChange={onChange}
         onNew={() => setCreating(true)}
       />
       <SidebarInset className={cn("min-w-0", !inConversation && "pb-24 md:pb-0")}>{children}</SidebarInset>

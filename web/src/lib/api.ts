@@ -45,6 +45,7 @@ export type Session = {
   commands: string[]
   handoff: Handoff | null
   archived: boolean
+  pinned: boolean
   // A finished turn the user already read; a pending request never counts.
   seen: boolean
   // Share of the context window in use after the last turn; null until a turn ends in this opening.
@@ -201,6 +202,7 @@ export const api = {
   restart: (id: string) => request<Session>(`/sessions/${id}/restart`, {}),
   mcpServers: (id: string) => request<McpServer[]>(`/sessions/${id}/mcp`),
   archive: (id: string, archived: boolean) => request<Session>(`/sessions/${id}/archive`, { archived }),
+  pin: (id: string, pinned: boolean) => request<Session>(`/sessions/${id}/pin`, { pinned }),
   see: (id: string) => request<Session>(`/sessions/${id}/seen`, {}),
   rename: (id: string, title: string) => request<Session>(`/sessions/${id}/title`, { title }),
   update: () => request<{ ok: boolean }>("/update", {}),

@@ -20,7 +20,6 @@ import {
   SendIcon,
   SquareIcon,
   WrenchIcon,
-  XIcon,
   ZapIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -52,7 +51,7 @@ import { ArtifactButton, artifactPath } from "./artifact-sheet"
 import { AppShell } from "./app-shell"
 import { Markdown } from "./markdown"
 import { PermissionActions } from "./permission-actions"
-import { QuoteButton, QuoteCard, QuotedText, useSelectedText, withQuote } from "./quote"
+import { QuoteButton, QuoteCard, QuotedText, splitQuote, useSelectedText, withQuote } from "./quote"
 import { BackgroundTasks } from "./background-tasks"
 import { CommandRun, commandOf } from "./command-run"
 import { Thumbnails } from "./thumbnails"
@@ -344,65 +343,98 @@ const Entries = memo(function Entries({
 })
 
 // Sent while the turn runs; each one moves into the conversation when the CLI picks it up.
+// Quiet lines in the column of your own messages; a tap opens one with what can be done to it.
 function Queue({
   queue,
   onReadNow,
   onCancel,
+  onEdit,
 }: {
   queue: QueuedMessage[]
   onReadNow?: () => Promise<void>
   onCancel?: (messageId: string) => Promise<void>
+  onEdit?: (message: QueuedMessage) => Promise<void>
 }) {
-  const [reading, setReading] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function act(run: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await run()
+      setOpen(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const action = "h-8 px-2 text-muted-foreground max-md:h-11"
   return (
-    <section aria-label="Na fila" className="mt-1 flex flex-col gap-2 border-t border-dashed pt-3">
-      <div className="flex items-center gap-2">
-        <span className="inline-flex flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-          <ClockIcon aria-hidden className="size-3.5" />
-          <span className="tabular-nums">Na fila ({queue.length})</span>
-        </span>
-        {onReadNow && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="relative h-8 shrink-0 whitespace-nowrap after:absolute after:inset-x-0 after:-inset-y-1.5"
-            aria-label="Ler a fila agora"
-            title="Ler a fila agora (Ctrl+Enter com a caixa vazia)"
-            disabled={reading}
-            onClick={async () => {
-              setReading(true)
-              try {
-                await onReadNow()
-              } finally {
-                setReading(false)
-              }
-            }}
-          >
-            <ZapIcon aria-hidden className="size-3.5" />
-            Ler agora
-          </Button>
-        )}
-      </div>
-      {queue.map((message) => (
-        <div key={message.id} className="ml-auto flex max-w-prose items-start gap-1">
-          <p className="line-clamp-3 rounded-lg border border-dashed border-foreground/30 bg-muted px-3 py-2 text-sm whitespace-pre-wrap text-foreground">
-            <QuotedText text={message.text} className="border-foreground/30" />
-          </p>
-          {onCancel && (
-            <Button
+    <section aria-label="Na fila" className="mt-1 flex flex-col items-end">
+      {queue.map((message) => {
+        const opened = open === message.id
+        return (
+          <div key={message.id} className="flex w-full max-w-prose flex-col items-end">
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
-              className="relative size-7 shrink-0 after:absolute after:-inset-2"
-              aria-label="Tirar da fila"
-              onClick={() => void onCancel(message.id)}
+              disabled={!onCancel}
+              aria-expanded={opened}
+              onClick={() => setOpen(opened ? null : message.id)}
+              className={cn(
+                "min-h-8 max-w-full rounded-md px-3 py-1 text-right text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:text-foreground",
+                opened ? "whitespace-pre-wrap text-foreground" : "truncate",
+              )}
             >
-              <XIcon aria-hidden className="size-3.5" />
-            </Button>
-          )}
-        </div>
-      ))}
+              {opened ? (
+                <QuotedText text={message.text} className="border-foreground/30" />
+              ) : (
+                splitQuote(message.text).rest
+              )}
+            </button>
+            {opened && (
+              <div className="flex">
+                {onEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={action}
+                    disabled={busy}
+                    onClick={() => void act(() => onEdit(message))}
+                  >
+                    Editar
+                  </Button>
+                )}
+                {onCancel && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={action}
+                    aria-label="Tirar da fila"
+                    disabled={busy}
+                    onClick={() => void act(() => onCancel(message.id))}
+                  >
+                    Tirar
+                  </Button>
+                )}
+                {onReadNow && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn(action, "text-foreground")}
+                    title="Para o que está rodando e entrega a fila (Ctrl+Enter com a caixa vazia)"
+                    disabled={busy}
+                    onClick={() => void act(onReadNow)}
+                  >
+                    Enviar agora
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <p className="flex items-center gap-1 px-3 pt-0.5 text-xs text-muted-foreground/70">
+        <ClockIcon aria-hidden className="size-3" />
+        Na fila
+      </p>
     </section>
   )
 }
@@ -749,6 +781,18 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
     }
   }
 
+  // Out of the queue and back in the box, ahead of a draft if there is one.
+  async function editQueued(message: QueuedMessage) {
+    try {
+      onChange(await api.cancelQueued(session.id, message.id))
+    } catch {
+      toast.error("Não deu para tirar da fila. Tente de novo.")
+      return
+    }
+    setText(text.trim() ? `${message.text}\n\n${text}` : message.text)
+    document.getElementById("message")?.focus()
+  }
+
   async function runShell(command: string) {
     if (!command) return
     setSending(true)
@@ -915,7 +959,8 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
           stick.current = left < 2 || (el.scrollTop >= lastTop.current && (stick.current || left < 80))
           lastTop.current = el.scrollTop
         }}
-        className={cn("flex flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto p-4", column)}
+        // relative: an absolute child (an sr-only label) stays clipped here instead of stretching the page.
+        className={cn("relative flex flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto p-4", column)}
       >
         {entries === null ? (
           <ConversationSkeleton />
@@ -930,6 +975,7 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
             queue={session.queue}
             onReadNow={session.status === "running" ? readQueue : undefined}
             onCancel={session.status === "running" ? cancelQueued : undefined}
+            onEdit={session.status === "running" ? editQueued : undefined}
           />
         )}
       </div>

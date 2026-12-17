@@ -26,6 +26,7 @@ from cockpit.app.list_folders import ListFolders
 from cockpit.app.list_mcp_servers import ListMcpServers
 from cockpit.app.list_sessions import ListSessions
 from cockpit.app.pause_session import PauseSession
+from cockpit.app.pin_session import PinSession
 from cockpit.app.read_artifact import ReadArtifact
 from cockpit.app.read_queue_now import ReadQueueNow
 from cockpit.app.registry import SessionRegistry, TextEvent
@@ -143,6 +144,10 @@ class NewTitle(BaseModel):
 
 class Archived(BaseModel):
     archived: bool
+
+
+class Pinned(BaseModel):
+    pinned: bool
 
 
 class NewModel(BaseModel):
@@ -391,6 +396,10 @@ def create_app(
     @app.post("/api/sessions/{session_id}/seen")
     async def see(session_id: str) -> Session:
         return SeeSession(registry)(session_id)
+
+    @app.post("/api/sessions/{session_id}/pin")
+    async def pin(session_id: str, body: Pinned) -> Session:
+        return PinSession(registry)(session_id, body.pinned)
 
     @app.post("/api/sessions/{session_id}/title")
     async def rename(session_id: str, body: NewTitle) -> Session:

@@ -220,6 +220,8 @@ class Session(BaseModel):
     handoff: Handoff | None = None
     # Hidden from the board until it is resumed or brought back.
     archived: bool = False
+    # Kept at the top of the menu, above the folders.
+    pinned: bool = False
     # When the user last had this session open in front of them.
     seen_at: datetime | None = None
 

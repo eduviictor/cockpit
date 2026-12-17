@@ -1,7 +1,16 @@
 "use client"
 
 import { cn } from "cn"
-import { ChevronRightIcon, LayoutDashboardIcon, PlusIcon, TerminalIcon, XIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronRightIcon,
+  LayoutDashboardIcon,
+  PinIcon,
+  PlusIcon,
+  TerminalIcon,
+  XIcon,
+} from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 
@@ -25,6 +34,7 @@ import {
 import { accountLabel, folderName, matchesSearch, PLAN_TOOL, type Session } from "@/lib/api"
 
 import { shownHandoff, verdict, verdictText } from "./handoff"
+import { archiveSession, pinSession } from "./session-actions"
 import { backgroundText, markStatus, needsYou, stalledFor, stalledText, StatusMark, Waited } from "./status"
 
 export function groupByFolder(sessions: Session[]) {
@@ -44,10 +54,59 @@ export function activityText(session: Session, handoff: ReturnType<typeof shownH
   return backgroundText(session) ?? session.last_activity
 }
 
-type ItemProps = { now: number; activeId?: string; onOpen: (id: string) => void }
+type ItemProps = {
+  now: number
+  activeId?: string
+  onOpen: (id: string) => void
+  onChange: (session: Session) => void
+}
 
-function SessionItem({ session, now, activeId, onOpen }: ItemProps & { session: Session }) {
+const shown = "group-hover/menu-item:opacity-100 group-focus-within/menu-item:opacity-100"
+const action =
+  "size-7 rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none [&_svg]:size-3.5"
+
+// The pin stays in sight, faint, so a session is one click from the top; archive waits for the mouse.
+function RowActions({ session, onChange }: { session: Session; onChange: (session: Session) => void }) {
+  // Open in the terminal it is the terminal's: nothing here would take.
+  if (session.live_in_terminal) return null
+  const waitingTime = needsYou(session) && !session.pinned
+  return (
+    <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
+      <button
+        type="button"
+        className={cn(action, "grid place-items-center opacity-0", shown)}
+        aria-label={session.archived ? "Desarquivar" : "Arquivar"}
+        title={session.archived ? "Desarquivar" : "Arquivar"}
+        onClick={() => void archiveSession(session.id, !session.archived, onChange)}
+      >
+        {session.archived ? <ArchiveRestoreIcon aria-hidden /> : <ArchiveIcon aria-hidden />}
+      </button>
+      {!session.archived && (
+        <button
+          type="button"
+          aria-pressed={session.pinned}
+          className={cn(
+            action,
+            "grid place-items-center",
+            session.pinned ? "text-primary hover:text-primary" : "text-muted-foreground/50",
+            waitingTime && cn("opacity-0", shown),
+          )}
+          aria-label={session.pinned ? "Desafixar" : "Fixar no topo"}
+          title={session.pinned ? "Desafixar" : "Fixar no topo"}
+          onClick={() => void pinSession(session.id, !session.pinned, onChange)}
+        >
+          <PinIcon aria-hidden className={cn(session.pinned && "fill-current")} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function SessionItem({ session, now, activeId, onOpen, onChange }: ItemProps & { session: Session }) {
   const waiting = needsYou(session)
+  const actions = !session.live_in_terminal
+  // Room for what shows at rest (the pin), and for both buttons under the mouse.
+  const pinAtRest = actions && !session.archived && (session.pinned || !waiting)
   const active = session.id === activeId
   const handoff = shownHandoff(session)
   const stalled = stalledFor(session, now)
@@ -62,6 +121,9 @@ function SessionItem({ session, now, activeId, onOpen }: ItemProps & { session: 
           waiting && "bg-warning/10",
           active && "shadow-[inset_3px_0_0_var(--primary)]",
           active && !waiting && "bg-sidebar-accent",
+          pinAtRest && "pr-9",
+          actions && (session.archived ? "group-hover/menu-item:pr-9" : "group-hover/menu-item:pr-16"),
+          actions && (session.archived ? "group-focus-within/menu-item:pr-9" : "group-focus-within/menu-item:pr-16"),
         )}
       >
         {/* One icon column for dots and icons alike, so sibling rows line up. */}
@@ -87,8 +149,15 @@ function SessionItem({ session, now, activeId, onOpen }: ItemProps & { session: 
             {activityText(session, handoff, stalled)}
           </span>
         </span>
-        {waiting && session.waiting_since && <Waited since={session.waiting_since} now={now} />}
+        {waiting && session.waiting_since && (
+          <Waited
+            since={session.waiting_since}
+            now={now}
+            className={cn(actions && "group-focus-within/menu-item:hidden group-hover/menu-item:hidden")}
+          />
+        )}
       </SidebarMenuButton>
+      <RowActions session={session} onChange={onChange} />
     </SidebarMenuItem>
   )
 }
@@ -99,6 +168,7 @@ function FoldedGroup({
   now,
   activeId,
   onOpen,
+  onChange,
 }: ItemProps & {
   label: string
   sessions: Session[]
@@ -117,7 +187,14 @@ function FoldedGroup({
         </SidebarMenuItem>
         {open &&
           sessions.map((session) => (
-            <SessionItem key={session.id} session={session} now={now} activeId={activeId} onOpen={onOpen} />
+            <SessionItem
+              key={session.id}
+              session={session}
+              now={now}
+              activeId={activeId}
+              onOpen={onOpen}
+              onChange={onChange}
+            />
           ))}
       </SidebarMenu>
     </SidebarGroup>
@@ -129,6 +206,7 @@ export function SessionsSidebar({
   now,
   activeId,
   onOpen,
+  onChange,
   onNew,
 }: ItemProps & {
   sessions: Session[]
@@ -136,9 +214,11 @@ export function SessionsSidebar({
 }) {
   const [query, setQuery] = useState("")
   const found = query.trim() ? sessions.filter((s) => matchesSearch(s, query)) : null
-  const shown = sessions.filter((s) => !s.archived)
-  const ours = shown.filter((s) => s.origin !== "terminal")
-  const live = [...ours.filter((s) => s.status !== "paused"), ...shown.filter((s) => s.live_in_terminal)]
+  const visible = sessions.filter((s) => !s.archived)
+  const pinned = visible.filter((s) => s.pinned)
+  const rest = visible.filter((s) => !s.pinned)
+  const ours = rest.filter((s) => s.origin !== "terminal")
+  const live = [...ours.filter((s) => s.status !== "paused"), ...rest.filter((s) => s.live_in_terminal)]
   const paused = ours.filter((s) => s.status === "paused")
   const archived = sessions.filter((s) => s.archived)
 
@@ -194,12 +274,36 @@ export function SessionsSidebar({
             </SidebarGroupLabel>
             <SidebarMenu aria-label="Resultados da busca">
               {found.map((session) => (
-                <SessionItem key={session.id} session={session} now={now} activeId={activeId} onOpen={onOpen} />
+                <SessionItem
+                  key={session.id}
+                  session={session}
+                  now={now}
+                  activeId={activeId}
+                  onOpen={onOpen}
+                  onChange={onChange}
+                />
               ))}
             </SidebarMenu>
           </SidebarGroup>
         ) : (
           <>
+            {pinned.length > 0 && (
+              <SidebarGroup className="py-1">
+                <SidebarGroupLabel>Fixadas</SidebarGroupLabel>
+                <SidebarMenu aria-label="Fixadas">
+                  {pinned.map((session) => (
+                    <SessionItem
+                      key={session.id}
+                      session={session}
+                      now={now}
+                      activeId={activeId}
+                      onOpen={onOpen}
+                      onChange={onChange}
+                    />
+                  ))}
+                </SidebarMenu>
+              </SidebarGroup>
+            )}
             {groupByFolder(live).map(([cwd, items]) => (
               <SidebarGroup key={cwd} className="py-1">
                 <SidebarGroupLabel className="gap-2">
@@ -208,7 +312,14 @@ export function SessionsSidebar({
                 </SidebarGroupLabel>
                 <SidebarMenu>
                   {items.map((session) => (
-                    <SessionItem key={session.id} session={session} now={now} activeId={activeId} onOpen={onOpen} />
+                    <SessionItem
+                      key={session.id}
+                      session={session}
+                      now={now}
+                      activeId={activeId}
+                      onOpen={onOpen}
+                      onChange={onChange}
+                    />
                   ))}
                 </SidebarMenu>
               </SidebarGroup>
@@ -219,6 +330,7 @@ export function SessionsSidebar({
               now={now}
               activeId={activeId}
               onOpen={onOpen}
+              onChange={onChange}
             />
             <FoldedGroup
               label={`Arquivadas (${archived.length})`}
@@ -226,6 +338,7 @@ export function SessionsSidebar({
               now={now}
               activeId={activeId}
               onOpen={onOpen}
+              onChange={onChange}
             />
           </>
         )}
