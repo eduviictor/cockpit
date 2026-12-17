@@ -647,10 +647,9 @@ class SessionRegistry:
                 raise InvalidStateError(session.status)
             self._sessions.pop(session_id, None)
             self._terminal.pop(session_id, None)
-            for cache in (self._entries, self._ran, self._carried, self._writing):
-                cache.pop(session_id, None)
             self._save()
-            event = SessionEvent(session=session.model_copy(deep=True), removed=True)
+            # No longer held here, so nothing changes it under the subscribers.
+            event = SessionEvent(session=session, removed=True)
             for queue in self._subscribers:
                 queue.put_nowait(event)
         if self._attachments is not None:

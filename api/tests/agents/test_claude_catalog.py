@@ -1,4 +1,5 @@
 import dataclasses
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -420,10 +421,15 @@ class TestForget:
         assert deleted == [("c1", work)]
 
     def test_should_take_a_history_already_gone(
-        self, sut: ClaudeTerminalCatalog, deleted: list[tuple[str, str | None]]
+        self,
+        sut: ClaudeTerminalCatalog,
+        deleted: list[tuple[str, str | None]],
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        sut.forget(stored(Account.WORK, "gone"))
+        with caplog.at_level(logging.INFO, logger=claude_catalog.__name__):
+            sut.forget(stored(Account.WORK, "gone"))
         assert [d[0] for d in deleted] == ["gone"]
+        assert caplog.messages == ["history of s1 was already gone"]
 
     def test_should_skip_a_session_that_never_ran(
         self, sut: ClaudeTerminalCatalog, deleted: list[tuple[str, str | None]]

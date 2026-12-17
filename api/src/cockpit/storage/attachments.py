@@ -49,7 +49,8 @@ class FolderAttachments:
     def delete(self, session_id: str) -> None:
         folder = self._root / session_id
         # An id is never a path, but a bad one must not reach outside the root.
-        if folder.parent != self._root or session_id in ("", ".", ".."):
+        # "" and "." collapse to the root itself; ".." is the one name that stays a child.
+        if folder.parent != self._root or session_id == "..":
             raise ValueError(f"not a session id: {session_id!r}")
         if folder.is_dir():
             shutil.rmtree(folder)

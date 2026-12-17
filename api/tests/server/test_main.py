@@ -13,9 +13,11 @@ from cockpit.push.web_push import WebPushNotifier
 from cockpit.server import main as main_module
 from cockpit.server.app import Remote
 from cockpit.server.release import Releases
+from cockpit.storage.attachments import FolderAttachments
 from cockpit.storage.json_push import JsonPushSubscriptions
 from cockpit.usage.claude_oauth import ClaudeOAuthUsage
 from cockpit.workspace.git import GitWorkspace
+from cockpit.workspace.shell import BashShell
 
 
 class UvicornSpy:
@@ -123,6 +125,11 @@ class TestWiring:
         assert isinstance(registry.now(), datetime)
         assert isinstance(registry._agent, ClaudeSdkAgent)
         assert registry._agent._now is main_module.now
+        attachments = registry._attachments
+        assert isinstance(attachments, FolderAttachments)
+        assert attachments.root == tmp_path / "cockpit" / "anexos"
+        assert registry._agent._readable == [attachments.root]
+        assert isinstance(registry._shell, BashShell)
         assert isinstance(discover, DiscoverSessions)
         assert discover._registry is registry
         catalog = discover._catalog
