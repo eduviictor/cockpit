@@ -55,6 +55,8 @@ export function NewSessionDialog({
   const [isolated, setIsolated] = useState(false)
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const picker = useRef<HTMLInputElement>(null)
+  // One per submission, kept across retries: a repeat gets back the session the first one made.
+  const requestId = useRef("")
   const mobile = useIsMobile()
 
   useEffect(() => {
@@ -77,8 +79,17 @@ export function NewSessionDialog({
   async function create() {
     setError(null)
     setBusy(true)
+    requestId.current ||= crypto.randomUUID()
     try {
-      const session = await api.create({ cwd: cwd.trim(), account, prompt: prompt.trim(), isolated, attachments })
+      const session = await api.create({
+        cwd: cwd.trim(),
+        account,
+        prompt: prompt.trim(),
+        isolated,
+        attachments,
+        requestId: requestId.current,
+      })
+      requestId.current = ""
       setPrompt("")
       setAttachments([])
       onCreated(session)

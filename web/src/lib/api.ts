@@ -154,6 +154,7 @@ export const api = {
   conversation: (id: string) => request<ChatEntry[]>(`/sessions/${id}/conversation`),
   create: ({
     attachments = [],
+    requestId,
     ...input
   }: {
     cwd: string
@@ -161,7 +162,8 @@ export const api = {
     prompt: string
     isolated?: boolean
     attachments?: Attachment[]
-  }) => request<Session>("/sessions", { ...input, ...attachmentsBody(attachments) }),
+    requestId?: string
+  }) => request<Session>("/sessions", { ...input, request_id: requestId, ...attachmentsBody(attachments) }),
   // now: cut the running turn and read this message right away, as Ctrl+Enter does in the terminal.
   send: (id: string, text: string, attachments: Attachment[] = [], now = false) =>
     request<Session>(`/sessions/${id}/messages`, {

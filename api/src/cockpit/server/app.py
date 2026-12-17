@@ -124,6 +124,8 @@ class NewSession(_Attaching):
     prompt: str
     title: str | None = None
     isolated: bool = False
+    # Kept across retries of one submission: a repeat returns the session it already made.
+    request_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class PushKey(BaseModel):
@@ -317,6 +319,7 @@ def create_app(
             body.isolated,
             images=body.images,
             files=body.files,
+            request_id=body.request_id,
         )
 
     @app.get("/api/sessions/{session_id}/conversation")

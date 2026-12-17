@@ -58,6 +58,8 @@ _OUTPUT_LIMIT = 30_000
 _OUTPUT_EVERY_SECONDS = 0.25
 # With a message queued, a command may hold the turn this long before it goes to the background.
 _HOLD_LIMIT = timedelta(seconds=5)
+# How long creating a session waits for the CLI before answering anyway.
+_START_WAIT_SECONDS = 2.0
 _HOLD_CHECK_SECONDS = 1.0
 
 
@@ -181,6 +183,9 @@ class SessionRegistry:
         self._notifier = notifier
         self._notifying: set[asyncio.Task[None]] = set()
         self._making_room: set[asyncio.Task[None]] = set()
+        # New sessions whose CLI is still starting, and which request created each session.
+        self._booting: dict[str, asyncio.Task[None]] = {}
+        self._requests: dict[str, str] = {}
         self._store = store
         self._now = now
         self._sessions = {s.id: s for s in store.load()}
@@ -285,28 +290,44 @@ class SessionRegistry:
                 self._publish(session)
         return visible
 
+    def created_for(self, request_id: str) -> Session | None:
+        session_id = self._requests.get(request_id)
+        return None if session_id is None else self._sessions.get(session_id)
+
     async def start(
         self,
         session: Session,
         prompt: str,
         images: Sequence[Image] = (),
         files: Sequence[Upload] = (),
+        request_id: str | None = None,
     ) -> Session:
         saved = self._save_files(session.id, files)
         # The first prompt is a turn too.
         session.turn_started_at = self._now()
         self._sessions[session.id] = session
+        if request_id is not None:
+            self._requests[request_id] = session.id
         self._entries[session.id] = []
         entry = ChatEntry(
             kind=EntryKind.USER, text=prompt, at=self._now(), images=list(images), files=saved
         )
         self._append(session, entry)
+        self._publish(session)
+        boot = asyncio.create_task(self._boot(session, _with_files(prompt, saved), images))
+        self._booting[session.id] = boot
+        boot.add_done_callback(lambda _: self._booting.pop(session.id, None))
+        # A slow MCP server holds the CLI start for 30 s or more: the session shows up meanwhile.
+        done, _ = await asyncio.wait({boot}, timeout=_START_WAIT_SECONDS)
+        if done:
+            boot.result()
+        return session
+
+    async def _boot(self, session: Session, prompt: str, images: Sequence[Image]) -> None:
         async with self._lifecycle(session.id):
             attached = await self._attach(session)
         if attached:
-            self._publish(session)
-            await self._deliver(session, str(uuid.uuid4()), _with_files(prompt, saved), images)
-        return session
+            await self._deliver(session, str(uuid.uuid4()), prompt, images)
 
     def _save_files(self, session_id: str, files: Sequence[Upload]) -> list[AttachedFile]:
         if not files:
@@ -325,6 +346,9 @@ class SessionRegistry:
         files: Sequence[Upload] = (),
     ) -> Session:
         session = self.get(session_id)
+        if (boot := self._booting.get(session_id)) is not None:
+            # The first message goes first, even when this one comes while the CLI starts.
+            await asyncio.wait({boot})
         handle = self._handles.get(session_id) or await self._reopen(session)
         if handle is None:
             raise InvalidStateError(session.status)

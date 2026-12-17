@@ -33,7 +33,10 @@ class CreateSession:
         isolated: bool = False,
         images: Sequence[Image] = (),
         files: Sequence[Upload] = (),
+        request_id: str | None = None,
     ) -> Session:
+        if request_id is not None and (created := self._registry.created_for(request_id)):
+            return created
         folder = Path(cwd).expanduser()
         if not folder.is_dir():
             raise InvalidFolderError(cwd)
@@ -53,7 +56,9 @@ class CreateSession:
             created_at=now,
             updated_at=now,
         )
-        return await self._registry.start(session, prompt, images, files)
+        # shortcut: a repeat that lands while the first one builds its worktree still makes a second
+        # session (the start registers it synchronously, so only isolated ones have that window).
+        return await self._registry.start(session, prompt, images, files, request_id)
 
     async def _isolate(self, cwd: str, name: str) -> str:
         if self._workspace is None:

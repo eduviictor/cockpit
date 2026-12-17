@@ -1788,6 +1788,73 @@ class TestCreateSessionDetails:
         assert len(session.id) == 12
         assert session.title == tmp_path.name
 
+    def test_should_return_the_same_session_for_a_repeated_request(
+        self, sut: SessionRegistry, agent: FakeAgent, tmp_path: Path
+    ) -> None:
+        create = CreateSession(sut)
+
+        async def scenario() -> list[Session]:
+            agent.gate = asyncio.Event()
+            # Both arrive while the CLI starts: a double click, or a retry after a cut connection.
+            both = asyncio.gather(
+                create(str(tmp_path), Account.WORK, "Oi", request_id="r1"),
+                create(str(tmp_path), Account.WORK, "Oi", request_id="r1"),
+            )
+            await asyncio.sleep(0)
+            agent.gate.set()
+            return [*await both, await create(str(tmp_path), Account.WORK, "Oi", request_id="r1")]
+
+        sessions = run(scenario())
+
+        assert len({s.id for s in sessions}) == 1
+        assert len(agent.opened) == 1
+        assert agent.handles[0].sent == ["Oi"]
+
+
+class TestSlowStart:
+    @pytest.fixture(autouse=True)
+    def short_wait(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("cockpit.app.registry._START_WAIT_SECONDS", 0.01)
+
+    def test_should_show_the_session_before_the_cli_starts(
+        self, sut: SessionRegistry, agent: FakeAgent, tmp_path: Path
+    ) -> None:
+        async def scenario() -> tuple[Session, bool]:
+            agent.gate = asyncio.Event()
+            queue = sut.subscribe()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            announced = not queue.empty()
+            agent.gate.set()
+            while not agent.handles or not agent.handles[0].sent:
+                await asyncio.sleep(0)
+            return session, announced
+
+        session, announced = run(scenario())
+
+        assert announced
+        assert sut.get(session.id).status is SessionStatus.RUNNING
+        assert agent.handles[0].sent == ["Oi"]
+
+    def test_should_send_the_first_message_before_one_sent_while_starting(
+        self, sut: SessionRegistry, agent: FakeAgent, tmp_path: Path
+    ) -> None:
+        async def scenario() -> None:
+            agent.gate = asyncio.Event()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            sending = asyncio.create_task(sut.send(session.id, "E mais isto"))
+            await asyncio.sleep(0)
+            agent.gate.set()
+            await sending
+
+        run(scenario())
+
+        assert len(agent.opened) == 1
+        assert agent.handles[0].sent == ["Oi", "E mais isto"]
+
 
 class TestCreateIsolated:
     def test_should_start_in_a_new_worktree_named_after_the_task(

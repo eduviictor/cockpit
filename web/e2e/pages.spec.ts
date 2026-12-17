@@ -985,6 +985,27 @@ test.describe("painel", () => {
     await expect.poll(() => api.posts.at(-1)?.body).toMatchObject({ account: "work" })
   })
 
+  test("should retry a create that lost its answer as the same request", async ({ page }) => {
+    await mockApi(page, { accounts: ["work"] })
+    const ids: unknown[] = []
+    await page.route("**/api/sessions", (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      ids.push(route.request().postDataJSON().request_id)
+      return ids.length === 1 ? route.abort() : route.fallback()
+    })
+    await page.goto("/")
+    await expect(page.getByRole("heading", { name: "Esperando você" })).toBeVisible()
+    await page.getByRole("button", { name: "Nova sessão" }).last().click()
+    await page.getByRole("textbox", { name: "Pasta" }).fill("/home/dev/vitrine")
+    await page.getByLabel("Primeira mensagem").fill("Oi")
+    await page.getByRole("button", { name: "Criar sessão" }).click()
+    await expect(page.getByText("O cockpit não respondeu.", { exact: false })).toBeVisible()
+    await page.getByRole("button", { name: "Criar sessão" }).click()
+    await expect.poll(() => ids.length).toBe(2)
+    expect(ids[0]).toEqual(expect.any(String))
+    expect(ids[1]).toBe(ids[0])
+  })
+
   test("should start a session with a file attached", async ({ page }) => {
     const api = await mockApi(page)
     await page.goto("/")

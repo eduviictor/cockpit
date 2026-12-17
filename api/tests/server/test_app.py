@@ -768,3 +768,25 @@ class TestArtifact:
         response = sut.get("/api/sessions", headers={"origin": "null"})
 
         assert response.status_code == 403
+
+
+class TestCreateSessionOnce:
+    @pytest.fixture
+    def sut(self) -> TestClient:
+        return TestClient(create_app(_registry()), base_url=LOCAL)
+
+    def test_should_answer_a_repeated_request_with_the_same_session(
+        self, sut: TestClient, tmp_path: Path
+    ) -> None:
+        body = {"cwd": str(tmp_path), "account": "work", "prompt": "Oi", "request_id": "r1"}
+
+        first = sut.post("/api/sessions", json=body).json()
+        again = sut.post("/api/sessions", json=body).json()
+
+        assert again["id"] == first["id"]
+        assert [s["id"] for s in sut.get("/api/sessions").json()] == [first["id"]]
+
+    def test_should_refuse_an_overlong_request_id(self, sut: TestClient, tmp_path: Path) -> None:
+        body = {"cwd": str(tmp_path), "account": "work", "prompt": "Oi", "request_id": "x" * 65}
+
+        assert sut.post("/api/sessions", json=body).status_code == 422
