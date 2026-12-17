@@ -183,7 +183,8 @@ class SessionRegistry:
         self._notifier = notifier
         self._notifying: set[asyncio.Task[None]] = set()
         self._making_room: set[asyncio.Task[None]] = set()
-        # New sessions whose CLI is still starting, and which request created each session.
+        # How each new session's CLI started (a finished task once it did; one per new session, so
+        # never pruned), and which request created each session.
         self._booting: dict[str, asyncio.Task[None]] = {}
         self._requests: dict[str, str] = {}
         self._store = store
@@ -291,8 +292,7 @@ class SessionRegistry:
         return visible
 
     def created_for(self, request_id: str) -> Session | None:
-        session_id = self._requests.get(request_id)
-        return None if session_id is None else self._sessions.get(session_id)
+        return self._sessions.get(self._requests.get(request_id, ""))
 
     async def start(
         self,
@@ -316,7 +316,7 @@ class SessionRegistry:
         self._publish(session)
         boot = asyncio.create_task(self._boot(session, _with_files(prompt, saved), images))
         self._booting[session.id] = boot
-        boot.add_done_callback(lambda _: self._booting.pop(session.id, None))
+        boot.add_done_callback(lambda task: self._booted(session.id, task))
         # A slow MCP server holds the CLI start for 30 s or more: the session shows up meanwhile.
         done, _ = await asyncio.wait({boot}, timeout=_START_WAIT_SECONDS)
         if done:
@@ -324,10 +324,31 @@ class SessionRegistry:
         return session
 
     async def _boot(self, session: Session, prompt: str, images: Sequence[Image]) -> None:
+        opened = session.model_copy()
         async with self._lifecycle(session.id):
             attached = await self._attach(session)
-        if attached:
-            await self._deliver(session, str(uuid.uuid4()), prompt, images)
+        if not attached:
+            return
+        await self._catch_up(session, self._handles[session.id], opened)
+        await self._deliver(session, str(uuid.uuid4()), prompt, images)
+
+    async def _catch_up(self, session: Session, handle: AgentHandle, opened: Session) -> None:
+        """The CLI read its settings as it started; one changed meanwhile must reach it now."""
+        changes: list[Awaitable[None]] = []
+        if session.permission_mode != opened.permission_mode:
+            changes.append(handle.set_permission_mode(session.permission_mode))
+        if session.model != opened.model:
+            changes.append(handle.set_model(session.model))
+        if session.effort != opened.effort:
+            changes.append(handle.set_effort(session.effort))
+        for change in changes:
+            # Already logged; the first prompt still goes.
+            with contextlib.suppress(SettingUnavailableError):
+                await self._apply(session.id, change)
+
+    def _booted(self, session_id: str, boot: asyncio.Task[None]) -> None:
+        if not boot.cancelled() and (error := boot.exception()) is not None:
+            logger.error("session %s did not start", session_id, exc_info=error)
 
     def _save_files(self, session_id: str, files: Sequence[Upload]) -> list[AttachedFile]:
         if not files:

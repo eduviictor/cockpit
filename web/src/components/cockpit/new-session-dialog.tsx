@@ -59,6 +59,11 @@ export function NewSessionDialog({
   const requestId = useRef("")
   const mobile = useIsMobile()
 
+  // A different request now: it must not get back the session an earlier one made.
+  useEffect(() => {
+    requestId.current = ""
+  }, [cwd, prompt, account, isolated, attachments])
+
   useEffect(() => {
     if (!open) return
     let alive = true

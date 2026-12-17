@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from collections.abc import Callable, Coroutine
 from datetime import timedelta
 from pathlib import Path
@@ -1836,8 +1837,10 @@ class TestSlowStart:
         assert announced
         assert sut.get(session.id).status is SessionStatus.RUNNING
         assert agent.handles[0].sent == ["Oi"]
+        assert uuid.UUID(agent.handles[0].ids[0])
+        assert agent.handles[0].settings == []
 
-    def test_should_send_the_first_message_before_one_sent_while_starting(
+    def test_should_give_the_cli_the_settings_changed_while_it_starts(
         self, sut: SessionRegistry, agent: FakeAgent, tmp_path: Path
     ) -> None:
         async def scenario() -> None:
@@ -1845,6 +1848,105 @@ class TestSlowStart:
             session = await asyncio.wait_for(
                 CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
             )
+            await sut.change_mode(session.id, PermissionMode.PLAN)
+            await sut.change_model(session.id, ModelChoice.HAIKU)
+            await sut.change_effort(session.id, Effort.MAX)
+            agent.gate.set()
+            while not agent.handles or not agent.handles[0].sent:
+                await asyncio.sleep(0)
+
+        run(scenario())
+
+        assert agent.handles[0].settings == [PermissionMode.PLAN, ModelChoice.HAIKU, Effort.MAX]
+        assert agent.handles[0].sent == ["Oi"]
+
+    def test_should_still_send_the_first_message_when_the_cli_refuses_a_setting(
+        self,
+        sut: SessionRegistry,
+        agent: FakeAgent,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        async def refuse(*_: object) -> None:
+            raise ConnectionError("cli gone")
+
+        monkeypatch.setattr(FakeHandle, "set_model", refuse)
+
+        async def scenario() -> str:
+            agent.gate = asyncio.Event()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            await sut.change_model(session.id, ModelChoice.HAIKU)
+            await sut.change_effort(session.id, Effort.MAX)
+            agent.gate.set()
+            while not agent.handles or not agent.handles[0].sent:
+                await asyncio.sleep(0)
+            return session.id
+
+        with caplog.at_level(logging.ERROR, logger="cockpit.app.registry"):
+            session_id = run(scenario())
+
+        assert agent.handles[0].settings == [Effort.MAX]
+        assert agent.handles[0].sent == ["Oi"]
+        assert [r.getMessage() for r in caplog.records] == [
+            f"session {session_id} refused a setting"
+        ]
+
+    def test_should_log_a_start_that_fails_after_answering(
+        self,
+        sut: SessionRegistry,
+        agent: FakeAgent,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        async def broken(*_: object) -> bool:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(sut, "_deliver", broken)
+
+        async def scenario() -> str:
+            agent.gate = asyncio.Event()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            agent.gate.set()
+            while not caplog.records:
+                await asyncio.sleep(0)
+            return session.id
+
+        with caplog.at_level(logging.ERROR, logger="cockpit.app.registry"):
+            session_id = run(asyncio.wait_for(scenario(), 1))
+
+        [record] = caplog.records
+        assert record.getMessage() == f"session {session_id} did not start"
+        assert record.exc_info is not None
+        assert isinstance(record.exc_info[1], RuntimeError)
+
+    def test_should_send_the_first_message_before_one_sent_while_starting(
+        self,
+        sut: SessionRegistry,
+        agent: FakeAgent,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        real = FakeHandle.set_model
+
+        async def round_trip(handle: FakeHandle, model: ModelChoice | None) -> None:
+            # A real CLI answers a setting later, which gives a waiting message room to slip in.
+            await asyncio.sleep(0)
+            await real(handle, model)
+
+        monkeypatch.setattr(FakeHandle, "set_model", round_trip)
+
+        async def scenario() -> None:
+            agent.gate = asyncio.Event()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            await sut.change_model(session.id, ModelChoice.HAIKU)
             sending = asyncio.create_task(sut.send(session.id, "E mais isto"))
             await asyncio.sleep(0)
             agent.gate.set()
@@ -1854,6 +1956,22 @@ class TestSlowStart:
 
         assert len(agent.opened) == 1
         assert agent.handles[0].sent == ["Oi", "E mais isto"]
+
+    def test_should_close_the_cli_of_a_session_paused_while_it_starts(
+        self, sut: SessionRegistry, agent: FakeAgent, tmp_path: Path
+    ) -> None:
+        async def scenario() -> Session:
+            agent.gate = asyncio.Event()
+            session = await asyncio.wait_for(
+                CreateSession(sut)(str(tmp_path), Account.WORK, "Oi"), 1
+            )
+            pausing = asyncio.create_task(sut.pause(session.id))
+            await asyncio.sleep(0)
+            agent.gate.set()
+            return await pausing
+
+        assert run(scenario()).status is SessionStatus.PAUSED
+        assert agent.handles[0].closed
 
 
 class TestCreateIsolated:
