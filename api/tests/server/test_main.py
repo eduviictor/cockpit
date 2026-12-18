@@ -396,6 +396,7 @@ class TestMainWiresRemote:
         assert isinstance(kwargs.pop("workspace"), GitWorkspace)
         assert kwargs.pop("accounts") == ACCOUNTS
         assert isinstance(kwargs.pop("catalog"), ClaudeTerminalCatalog)
+        assert kwargs.pop("agents_dir") is None
         assert kwargs == {"remote": remote, "update": update, "releases": releases}
         assert isinstance(push_key, str)
         assert len(push_key) == 87

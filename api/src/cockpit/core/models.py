@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import AliasChoices, Base64Bytes, BaseModel, Field, computed_field
+from pydantic import AliasChoices, AwareDatetime, Base64Bytes, BaseModel, Field, computed_field
 
 from cockpit.core.errors import InvalidStateError, StalePermissionError
 from cockpit.core.handoff import Handoff
@@ -416,3 +416,35 @@ class FolderListing(BaseModel):
     # None at the top: the picker never goes above the home folder.
     parent: str | None = None
     folders: list[str] = []
+
+
+class AgentStatus(StrEnum):
+    OK = "ok"
+    FAILING = "failing"
+    STOPPED = "stopped"
+
+
+class Agent(BaseModel):
+    id: str
+    name: str
+    description: str
+    status: AgentStatus
+    last_run: AwareDatetime | None
+    failing_since: AwareDatetime | None
+    interval_minutes: int
+    alerts_today: int
+    seen_today: int
+
+
+class AgentAlert(BaseModel):
+    sent_at: AwareDatetime
+    author: str
+    place: str
+    link: str
+    summary: str
+    category: str
+
+
+class AgentDetail(Agent):
+    alerts: list[AgentAlert]
+    rules: str | None
