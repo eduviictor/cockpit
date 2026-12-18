@@ -129,29 +129,31 @@ def midnight(now: datetime, days_back: int = 0) -> datetime:
 
 def build_agent(folder: Path, agent_id: str, now: datetime, days: int = 1) -> AgentDetail:
     descriptor = load_descriptor(folder, agent_id)
-    state = _read_state(descriptor)
-    items = state.items if state else []
+    found = _read_state(descriptor)
+    state = found or _State()
     today = midnight(now)
-    since = midnight(now, days - 1)
-    alerted = sorted(
-        (i for i in items if i.alerted_at is not None and i.alerted_at >= since),
-        key=lambda i: i.alerted_at or i.sent_at,
-        reverse=True,
-    )
     return AgentDetail(
         id=agent_id,
         name=descriptor.name,
         description=descriptor.description,
-        status=_status(descriptor, state, now),
-        last_run=state.last_run if state else None,
-        failing_since=state.failing_since if state else None,
+        status=_status(descriptor, found, now),
+        last_run=state.last_run,
+        failing_since=state.failing_since,
         interval_minutes=descriptor.interval_minutes,
-        alerts_today=sum(1 for i in items if i.alerted_at and i.alerted_at >= today),
-        seen_today=sum(1 for i in items if i.seen_at and i.seen_at >= today),
-        alerts=[AgentAlert.model_validate(i, from_attributes=True) for i in alerted],
+        alerts_today=len(_alerted_since(state.items, today)),
+        seen_today=sum(1 for i in state.items if i.seen_at and i.seen_at >= today),
+        alerts=[
+            AgentAlert.model_validate(i, from_attributes=True)
+            for i in _alerted_since(state.items, midnight(now, days - 1))
+        ],
         rules=None,
         rules_hint=descriptor.rules_hint,
     )
+
+
+def _alerted_since(items: list[_Item], start: datetime) -> list[_Item]:
+    alerted = [i for i in items if i.alerted_at is not None and i.alerted_at >= start]
+    return sorted(alerted, key=lambda i: i.alerted_at or i.sent_at, reverse=True)
 
 
 def to_agent(detail: AgentDetail) -> Agent:
