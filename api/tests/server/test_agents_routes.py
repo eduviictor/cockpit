@@ -5,11 +5,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import uvicorn
 from fakes import FakeAgent, InMemoryStore
 from fastapi.testclient import TestClient
 
 from cockpit.app.agent_files import midnight
 from cockpit.app.registry import SessionRegistry
+from cockpit.server import main as main_module
 from cockpit.server.app import create_app
 from cockpit.server.main import agents_dir_from_env
 
@@ -492,3 +494,39 @@ class TestMidnight:
 
         assert midnight(now, 6).utcoffset() == timedelta(hours=1)
         assert midnight(now).utcoffset() == timedelta(hours=2)
+
+
+class TestDefaultFolder:
+    def test_should_read_descriptors_from_the_agents_folder_under_the_home(
+        self, tmp_path: Path
+    ) -> None:
+        folder = tmp_path / ".config" / "agents"
+        folder.mkdir(parents=True)
+        (folder / "edith.json").write_text(
+            json.dumps({"name": "Edith", "state": str(tmp_path / "s.json")})
+        )
+        registry = SessionRegistry(
+            FakeAgent(), InMemoryStore(), lambda: datetime(2026, 12, 6, tzinfo=UTC)
+        )
+        client = TestClient(create_app(registry, home=tmp_path), base_url=LOCAL)
+
+        assert [a["id"] for a in client.get("/api/agents").json()] == ["edith"]
+
+
+class TestMainWiresAgentsDir:
+    def test_should_pass_the_folder_from_the_environment_to_the_app(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        captured: list[dict[str, object]] = []
+
+        def fake_create_app(*_args: object, **kwargs: object) -> object:
+            captured.append(kwargs)
+            return object()
+
+        monkeypatch.setenv("COCKPIT_AGENTS_DIR", str(tmp_path / "lab"))
+        monkeypatch.setattr(main_module, "create_app", fake_create_app)
+        monkeypatch.setattr(uvicorn, "run", lambda *_a, **_k: None)
+
+        main_module.main()
+
+        assert captured[0]["agents_dir"] == tmp_path / "lab"
