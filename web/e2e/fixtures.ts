@@ -386,6 +386,7 @@ export async function mockApi(
       if (url.pathname.endsWith("/seen")) return route.fulfill({ json: Object.assign(current, { seen: true }) })
       if (url.pathname.endsWith("/effort"))
         return route.fulfill({ json: Object.assign(current, { effort: body.effort }) })
+      if (url.pathname.endsWith("/pause")) return route.fulfill({ json: { ...current, status: "paused" } })
       if (url.pathname.endsWith("/pin")) return route.fulfill({ json: { ...current, pinned: body.pinned } })
       if (url.pathname.endsWith("/archive"))
         return route.fulfill({ json: { ...current, archived: body.archived, status: "paused" } })

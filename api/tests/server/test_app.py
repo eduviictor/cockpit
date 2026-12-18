@@ -838,10 +838,9 @@ class TestDelete:
         assert (again.status_code, again.json()) == (404, {"error": "session_not_found"})
         assert catalog.forgotten == [self.id]
 
-    def test_should_refuse_an_open_session(
+    def test_should_close_an_open_session_and_delete_it(
         self, sut: TestClient, catalog: ForgettingCatalog
     ) -> None:
         assert sut.post(f"/api/sessions/{self.id}/resume", json={}).status_code == 200
-        response = sut.delete(f"/api/sessions/{self.id}")
-        assert (response.status_code, response.json()) == (409, {"error": "invalid_state"})
-        assert catalog.forgotten == []
+        assert sut.delete(f"/api/sessions/{self.id}").status_code == 204
+        assert catalog.forgotten == [self.id]

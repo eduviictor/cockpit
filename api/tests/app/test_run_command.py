@@ -437,17 +437,28 @@ class TestRunCommand:
 
 
 class TestRemoveWhileACommandRuns:
-    def test_should_refuse_until_the_command_ends(
+    def test_should_stop_the_command_and_announce_the_removal_last(
         self, sut: SessionRegistry, shell: FakeShell
     ) -> None:
         shell.gate = asyncio.Event()
 
-        async def scenario() -> None:
+        async def scenario() -> list[bool]:
             await sut.resume("a")
             await sut.run_command("a", "npm run dev")
             await shell.started.wait()
-            await sut.pause("a")
+            queue = sut.subscribe()
             await sut.remove("a")
+            await settle()
+            removed: list[bool] = []
+            while not queue.empty():
+                event = queue.get_nowait()
+                if isinstance(event, SessionEvent) and event.session.id == "a":
+                    removed.append(event.removed)
+            return removed
 
-        with pytest.raises(InvalidStateError):
-            run(scenario())
+        removed = run(scenario())
+        # The cut-short command reports before the removal, so nothing brings the session back.
+        assert removed[-1] is True
+        assert removed.count(True) == 1
+        with pytest.raises(SessionNotFoundError):
+            sut.get("a")

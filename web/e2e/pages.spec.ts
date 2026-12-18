@@ -1616,13 +1616,24 @@ test.describe("painel", () => {
       .toEqual([{ archived: true }, { archived: false }])
   })
 
-  test("should delete a paused session after confirming, and only a paused one", async ({ page }) => {
+  test("should keep a session paused here paused", async ({ page }) => {
+    const api = await mockApi(page)
+    await page.goto("/sessoes/evals")
+    await page.getByRole("button", { name: "Pausar sessão" }).click()
+    await expect(page.getByRole("button", { name: "Retomar sessão" })).toBeVisible()
+    await page.waitForTimeout(300)
+    expect(api.posts.map((p) => p.url).filter((u) => /\/(pause|resume)$/.test(u))).toEqual([
+      "/api/sessions/evals/pause",
+    ])
+  })
+
+  test("should delete a session after confirming, warning when it is running", async ({ page }) => {
     const api = await mockApi(page)
     await page.goto("/sessoes/codex")
     await page.getByRole("button", { name: "Mais ações" }).click()
-    await expect(page.getByRole("menuitem", { name: "Arquivar" })).toBeVisible()
-    await expect(page.getByRole("menuitem", { name: "Apagar" })).toHaveCount(0)
-    await page.keyboard.press("Escape")
+    await page.getByRole("menuitem", { name: "Apagar" }).click()
+    await expect(page.getByRole("alertdialog")).toContainText("O que ela está fazendo agora para.")
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar" }).click()
 
     await page.goto("/sessoes/gree")
     await page.getByRole("button", { name: "Mais ações" }).click()

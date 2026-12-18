@@ -2198,6 +2198,14 @@ class TestQueuedTurns:
         assert run(scenario()).status is SessionStatus.WAITING
 
 
+def drain(queue: "asyncio.Queue[SessionEvent | TextEvent]") -> list[SessionEvent]:
+    events: list[SessionEvent] = []
+    while not queue.empty():
+        if isinstance(event := queue.get_nowait(), SessionEvent):
+            events.append(event)
+    return events
+
+
 class TestRemove:
     def test_should_remove_a_paused_session_for_good_and_publish_it(
         self, agent: FakeAgent, tmp_path: Path
@@ -2220,16 +2228,23 @@ class TestRemove:
         with pytest.raises(SessionNotFoundError):
             sut.get("a")
 
-    def test_should_refuse_an_open_session_and_keep_it(
+    def test_should_close_an_open_session_and_then_remove_it(
         self, sut: SessionRegistry, agent: FakeAgent
     ) -> None:
-        async def scenario() -> None:
+        async def scenario() -> list[SessionEvent]:
             await waiting(sut, "a")
+            queue = sut.subscribe()
             await sut.remove("a")
+            return drain(queue)
 
-        with pytest.raises(InvalidStateError):
-            run(scenario())
-        assert sut.get("a").id == "a"
+        events = run(scenario())
+        assert agent.handles[0].closed is True
+        assert [(e.session.status, e.removed) for e in events] == [
+            (SessionStatus.PAUSED, False),
+            (SessionStatus.PAUSED, True),
+        ]
+        with pytest.raises(SessionNotFoundError):
+            sut.get("a")
 
     def test_should_refuse_a_session_still_open_in_the_terminal(self, sut: SessionRegistry) -> None:
         sut.merge_terminal([terminal("t", live=True)])
@@ -2238,16 +2253,7 @@ class TestRemove:
         assert error.value.args == ("t",)
         assert sut.get("t").id == "t"
 
-    def test_should_refuse_an_open_session_whose_cli_is_not_attached(
-        self, agent: FakeAgent
-    ) -> None:
-        store = InMemoryStore([saved("a").model_copy(update={"status": SessionStatus.WAITING})])
-        sut = SessionRegistry(agent, store, lambda: NOW)
-        with pytest.raises(InvalidStateError) as error:
-            run(sut.remove("a"))
-        assert error.value.args == (SessionStatus.WAITING,)
-
-    def test_should_wait_for_a_resume_in_flight_and_then_refuse(
+    def test_should_let_a_resume_in_flight_finish_and_then_close_it(
         self, sut: SessionRegistry, agent: FakeAgent
     ) -> None:
         agent.gate = asyncio.Event()
@@ -2261,9 +2267,10 @@ class TestRemove:
             await resuming
             await removing
 
-        with pytest.raises(InvalidStateError):
-            run(scenario())
-        assert sut.get("a").status is SessionStatus.WAITING
+        run(scenario())
+        assert agent.handles[0].closed is True
+        with pytest.raises(SessionNotFoundError):
+            sut.get("a")
 
     def test_should_remove_a_closed_terminal_session(self, sut: SessionRegistry) -> None:
         sut.merge_terminal([terminal("t")])

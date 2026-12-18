@@ -609,18 +609,22 @@ class SessionRegistry:
     async def pause(self, session_id: str) -> Session:
         session = self.get(session_id)
         async with self._lifecycle(session_id):
-            if session.status is SessionStatus.PAUSED:
-                return session
-            self._decide(
-                session_id, PermissionDecision(allow=False, message="Sessão pausada pelo usuário.")
-            )
-            self._flush_queue(session)
-            self._stop_commands(session_id)
-            session.pause(self._now())
-            handle = self._detach(session_id)
-            self._publish(session)
-            await self._close(handle)
+            await self._pause(session)
         return session
+
+    async def _pause(self, session: Session) -> None:
+        """Held under the session's lifecycle lock."""
+        if session.status is SessionStatus.PAUSED:
+            return
+        self._decide(
+            session.id, PermissionDecision(allow=False, message="Sessão pausada pelo usuário.")
+        )
+        self._flush_queue(session)
+        self._stop_commands(session.id)
+        session.pause(self._now())
+        handle = self._detach(session.id)
+        self._publish(session)
+        await self._close(handle)
 
     async def archive(self, session_id: str, archived: bool) -> Session:
         session = self._own(session_id)
@@ -637,14 +641,17 @@ class SessionRegistry:
         return session
 
     async def remove(self, session_id: str) -> Session:
-        """Out of the cockpit for good, with its attachments; the caller wipes its CLI history."""
+        """Out of the cockpit for good, closing it first, with its attachments; the caller wipes
+        its CLI history."""
         session = self.get(session_id)
         if session.live_in_terminal:
             raise LiveInTerminalError(session_id)
-        # Under the lock: a resume in flight would bring the CLI back in the middle.
+        # Under the lock, so a resume in flight finishes first and none starts in the middle.
         async with self._lifecycle(session_id):
-            if session.is_open or session_id in self._handles or self._runs.get(session_id):
-                raise InvalidStateError(session.status)
+            # Like archiving: an open session closes first, and its `!commands` with it.
+            await self._pause(session)
+            # A command cut short still reports its end: let it, or it would bring the session back.
+            await asyncio.gather(*self._runs.get(session_id, {}).values())
             self._sessions.pop(session_id, None)
             self._terminal.pop(session_id, None)
             self._save()
