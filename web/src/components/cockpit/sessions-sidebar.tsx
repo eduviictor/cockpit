@@ -1,28 +1,13 @@
 "use client"
 
 import { cn } from "cn"
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  ChevronRightIcon,
-  LayoutDashboardIcon,
-  PinIcon,
-  PlusIcon,
-  TerminalIcon,
-  XIcon,
-} from "lucide-react"
-import Link from "next/link"
+import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon, PinIcon, TerminalIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 
-import { BrandMark } from "@/components/brand-mark"
-import { NotificationsToggle } from "@/components/cockpit/notifications-toggle"
-import { VersionStatus } from "@/components/cockpit/version-status"
-import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -207,10 +192,8 @@ export function SessionsSidebar({
   activeId,
   onOpen,
   onChange,
-  onNew,
 }: ItemProps & {
   sessions: Session[]
-  onNew: () => void
 }) {
   const [query, setQuery] = useState("")
   const found = query.trim() ? sessions.filter((s) => matchesSearch(s, query)) : null
@@ -223,26 +206,12 @@ export function SessionsSidebar({
   const archived = sessions.filter((s) => s.archived)
 
   return (
-    <Sidebar>
-      <SidebarHeader className="flex-row items-center justify-between px-3 pt-4">
-        <BrandMark />
-        <Button size="icon-sm" aria-label="Nova sessão" onClick={onNew}>
-          <PlusIcon />
-        </Button>
+    // A column of its own next to the menu, as in the Oficina; it stays in the page flow (no overlay).
+    <Sidebar collapsible="none" data-sidebar="sidebar" className="sticky top-0 hidden h-svh border-r lg:flex">
+      <SidebarHeader className="px-3 pt-4">
+        <h2 className="px-2 text-lg font-semibold">Sessões</h2>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup className="py-1">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={!activeId} className="min-h-11">
-                <Link href="/" aria-current={activeId ? undefined : "page"}>
-                  <LayoutDashboardIcon />
-                  Painel
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
         <SidebarGroup className="relative py-1">
           <label htmlFor="sidebar-search" className="sr-only">
             Buscar sessão
@@ -343,15 +312,6 @@ export function SessionsSidebar({
           </>
         )}
       </SidebarContent>
-      <SidebarFooter className="gap-1">
-        <NotificationsToggle />
-        <div className="flex items-start gap-2 pl-2">
-          <VersionStatus />
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </div>
-      </SidebarFooter>
     </Sidebar>
   )
 }

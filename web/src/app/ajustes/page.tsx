@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 
+import { AgentsSettingsLink } from "@/components/cockpit/agents-screens"
 import { NotificationsToggle } from "@/components/cockpit/notifications-toggle"
 import { TabPage } from "@/components/cockpit/tab-page"
 import { VersionStatus } from "@/components/cockpit/version-status"
@@ -11,6 +12,7 @@ export default function SettingsPage() {
       <TabPage title="Ajustes">
         {/* A settings list: each control under the name of what it changes. */}
         <div className="max-w-md divide-y overflow-hidden rounded-xl border bg-card">
+          <AgentsSettingsLink />
           {/* The toggle renders nothing where push is unavailable: the section goes with it. */}
           <section aria-label="Notificações" className="space-y-1 p-4 [&:not(:has(>*+*))]:hidden">
             <h2 className="text-sm font-medium text-muted-foreground">Notificações</h2>

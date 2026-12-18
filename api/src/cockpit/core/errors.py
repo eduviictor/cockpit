@@ -56,3 +56,19 @@ class AttachmentsUnavailableError(CockpitError):
 
 class ArtifactNotFoundError(CockpitError):
     code = "artifact_not_found"
+
+
+class AgentNotFoundError(CockpitError):
+    code = "agent_not_found"
+
+
+class RulesTooLargeError(CockpitError):
+    code = "rules_too_large"
+
+
+class RulesNotSupportedError(CockpitError):
+    code = "rules_not_supported"
+
+
+class InvalidRulesError(CockpitError):
+    code = "invalid_rules"

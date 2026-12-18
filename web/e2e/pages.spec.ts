@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 import {
   actionRun,
+  edithBusy,
   artifactRun,
   backgroundSessions,
   codeRun,
@@ -59,6 +60,40 @@ test.describe("telas da barra de abas", () => {
       }
       expect(errors).toEqual([])
     })
+})
+
+test.describe("agentes", () => {
+  test("should render the list and the agent page without errors in both themes", async ({ page }) => {
+    const errors = collectErrors(page)
+    await mockApi(page, { agents: [edithBusy], agent: edithBusy })
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto("/agentes")
+      await expect(page.getByRole("heading", { level: 1, name: "Agentes" })).toBeVisible()
+      await page.goto("/agentes/edith")
+      await expect(page.getByRole("heading", { level: 1, name: "Edith" })).toBeVisible()
+      await expect(page.getByRole("link", { name: /pede revisão do PR do repasse/ })).toHaveAttribute(
+        "href",
+        /^https:\/\//,
+      )
+    }
+    expect(errors).toEqual([])
+  })
+
+  test("should save the rules and keep the button off until the text changes", async ({ page }) => {
+    const api = await mockApi(page, { agents: [edithBusy], agent: edithBusy })
+    await page.goto("/agentes/edith/regras")
+    const save = page.getByRole("button", { name: "Salvar regras" })
+    await expect(save).toBeDisabled()
+    await page.getByRole("textbox", { name: "Regras" }).fill("## #suporte\nAvisa quando citarem o repasse.")
+    await save.click()
+    await expect(page.getByText("Regras salvas")).toBeVisible()
+    await expect(save).toBeDisabled()
+    expect(api.posts).toContainEqual({
+      url: "/api/agents/edith/rules",
+      body: { text: "## #suporte\nAvisa quando citarem o repasse." },
+    })
+  })
 })
 
 test.describe("painel", () => {

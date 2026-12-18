@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "cn"
-import { ChevronRightIcon, PlusIcon, SearchIcon, TerminalSquareIcon, XIcon } from "lucide-react"
+import { ChevronRightIcon, SearchIcon, TerminalSquareIcon, XIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
@@ -260,10 +260,6 @@ export function Cockpit() {
             <BrandMark className="text-[34px] leading-tight md:hidden [&_svg]:size-8" />
             <span className="max-md:hidden">Painel</span>
           </h1>
-          <Button className="ml-auto max-md:hidden" size="lg" onClick={() => setCreating(true)}>
-            <PlusIcon />
-            Nova sessão
-          </Button>
         </header>
         {state.status === "loading" && <BoardSkeleton />}
         {state.status === "error" && (

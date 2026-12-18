@@ -139,15 +139,21 @@ test.describe("PC", () => {
     await page.goto("/")
     await expect(page.locator("[data-sidebar=sidebar]")).toBeVisible()
     await expect(page.getByRole("navigation", { name: "Navegação" })).toBeHidden()
-    await expect(page.getByRole("main").getByRole("button", { name: "Nova sessão" })).toBeVisible()
+    // one way to start a session on the PC: the menu's button, not a second one on the board
+    await expect(
+      page.getByRole("navigation", { name: "Menu" }).getByRole("button", { name: "Nova sessão" }),
+    ).toBeVisible()
+    await expect(page.getByRole("main").getByRole("button", { name: "Nova sessão" })).toHaveCount(0)
     await expect(page.getByRole("region", { name: "Resumo" })).toBeVisible()
   })
 
   for (const route of ["/sessoes", "/uso", "/ajustes"])
-    test(`should render ${route} inside today's layout`, async ({ page }) => {
+    test(`should render ${route} with the menu and without the sessions column`, async ({ page }) => {
       await mockApi(page)
       await page.goto(route)
-      await expect(page.locator("[data-sidebar=sidebar]")).toBeVisible()
+      await expect(page.getByRole("navigation", { name: "Menu" })).toBeVisible()
+      // the sessions column lives only where the content is sessions: the board and a conversation
+      await expect(page.locator("[data-sidebar=sidebar]")).toBeHidden()
       await expect(page.getByRole("navigation", { name: "Navegação" })).toBeHidden()
     })
 })

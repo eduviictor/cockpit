@@ -112,6 +112,10 @@ export type TextEvent = { session_id: string; text: string; start: boolean }
 
 export type ApiErrorCode =
   | "session_not_found"
+  | "agent_not_found"
+  | "rules_too_large"
+  | "rules_not_supported"
+  | "invalid_rules"
   | "not_supervised"
   | "update_in_progress"
   | "invalid_folder"
@@ -121,6 +125,36 @@ export type ApiErrorCode =
   | "live_in_terminal"
   | "setting_unavailable"
   | "unreachable"
+
+// An agent is a program of the user's own (outside this repo) that the cockpit only reads; see the README.
+export type AgentStatus = "ok" | "failing" | "stopped"
+export type Agent = {
+  id: string
+  name: string
+  description: string
+  status: AgentStatus
+  last_run: string | null
+  failing_since: string | null
+  interval_minutes: number
+  alerts_today: number
+  seen_today: number
+}
+export type AgentAlert = {
+  sent_at: string
+  author: string
+  place: string
+  link: string
+  summary: string
+  category: string
+}
+// rules: null when the agent declares no rules file, "" when the file does not exist yet.
+// rules_hint: a line the agent gives about its rules format; rules_unreadable: the file exists but could not be read.
+export type AgentDetail = Agent & {
+  alerts: AgentAlert[]
+  rules: string | null
+  rules_hint: string
+  rules_unreadable: boolean
+}
 
 export class ApiError extends Error {
   constructor(readonly code: ApiErrorCode) {
@@ -181,6 +215,9 @@ export const api = {
       remember,
     }),
   usage: () => request<PlanUsage[]>("/usage"),
+  agents: () => request<Agent[]>("/agents"),
+  agent: (id: string, days: 1 | 7 = 1) => request<AgentDetail>(`/agents/${encodeURIComponent(id)}?days=${days}`),
+  saveRules: (id: string, text: string) => request<null>(`/agents/${encodeURIComponent(id)}/rules`, { text }),
   accounts: () => request<Account[]>("/accounts"),
   folders: (path?: string) => request<FolderListing>(path ? `/folders?path=${encodeURIComponent(path)}` : "/folders"),
   pushKey: () => request<{ key: string } | null>("/push/key"),

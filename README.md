@@ -191,6 +191,10 @@ Se o PR muda uma decisão registrada em `docs/adrs/`, ou toma uma nova
 (dependência, serviço, formato de dado), escreva um ADR no formato do
 [`docs/adrs/README.md`](docs/adrs/README.md).
 
+## Agentes
+
+O cockpit mostra os seus agentes (programas que rodam fora dele, como um vigia de mensagens) numa seção própria: estado, avisos do dia e regras editáveis. Cada agente só precisa deixar um descritor em `~/.config/agents/` e um arquivo de estado. O contrato completo e um exemplo estão em [`docs/agentes.md`](docs/agentes.md).
+
 ## Licença
 
 [MIT](LICENSE)

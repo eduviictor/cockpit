@@ -28,6 +28,11 @@ HOST = "127.0.0.1"
 PORT = 8787
 
 
+def agents_dir_from_env() -> Path | None:
+    folder = os.environ.get("COCKPIT_AGENTS_DIR")
+    return Path(folder).expanduser() if folder else None
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -121,6 +126,7 @@ def main() -> None:
         accounts=ACCOUNTS,
         workspace=GitWorkspace(),
         catalog=catalog,
+        agents_dir=agents_dir_from_env(),
     )
     # Open event streams never end on their own; without a cap a deploy would hang.
     uvicorn.run(app, host=HOST, port=PORT, log_level="info", timeout_graceful_shutdown=3)

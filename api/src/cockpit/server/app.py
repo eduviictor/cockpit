@@ -3,6 +3,8 @@ import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from datetime import datetime
+from enum import IntEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -19,10 +21,12 @@ from cockpit.app.change_model import ChangeModel
 from cockpit.app.change_permission_mode import ChangePermissionMode
 from cockpit.app.create_session import CreateSession
 from cockpit.app.delete_session import DeleteSession
+from cockpit.app.get_agent import GetAgent
 from cockpit.app.get_changes import GetChanges
 from cockpit.app.get_conversation import GetConversation
 from cockpit.app.get_plan_usage import GetPlanUsage
 from cockpit.app.interrupt_session import InterruptSession
+from cockpit.app.list_agents import ListAgents
 from cockpit.app.list_folders import ListFolders
 from cockpit.app.list_mcp_servers import ListMcpServers
 from cockpit.app.list_sessions import ListSessions
@@ -36,12 +40,14 @@ from cockpit.app.resolve_permission import ResolvePermission
 from cockpit.app.restart_session import RestartSession
 from cockpit.app.resume_session import ResumeSession
 from cockpit.app.run_command import RunCommand
+from cockpit.app.save_agent_rules import SaveAgentRules
 from cockpit.app.see_session import SeeSession
 from cockpit.app.send_message import SendMessage
 from cockpit.app.stop_command import StopCommand
 from cockpit.app.subscribe_push import SubscribePush
 from cockpit.app.unsubscribe_push import UnsubscribePush
 from cockpit.core.errors import (
+    AgentNotFoundError,
     ArtifactNotFoundError,
     AttachmentsUnavailableError,
     CockpitError,
@@ -51,6 +57,7 @@ from cockpit.core.errors import (
     LiveInTerminalError,
     NotARepoError,
     NotSupervisedError,
+    RulesNotSupportedError,
     SessionNotFoundError,
     SettingUnavailableError,
     StalePermissionError,
@@ -60,6 +67,8 @@ from cockpit.core.errors import (
 )
 from cockpit.core.models import (
     Account,
+    Agent,
+    AgentDetail,
     Changes,
     ChatEntry,
     Effort,
@@ -85,6 +94,8 @@ _TAILSCALE_LOGIN = "tailscale-user-login"
 _STATUS = {
     SessionNotFoundError: 404,
     ArtifactNotFoundError: 404,
+    AgentNotFoundError: 404,
+    RulesNotSupportedError: 409,
     InvalidFolderError: 400,
     NotARepoError: 400,
     WorktreeUnavailableError: 409,
@@ -183,6 +194,15 @@ class PermissionAnswer(BaseModel):
     remember: bool = False
 
 
+class _Days(IntEnum):
+    DAY = 1
+    WEEK = 7
+
+
+class NewRules(BaseModel):
+    text: str
+
+
 class Remote(BaseModel):
     host: str
     origin: str
@@ -245,7 +265,13 @@ def create_app(
     catalog: SessionCatalog | None = None,
     home: Path | None = None,
     accounts: Sequence[Account] = tuple(Account),
+    agents_dir: Path | None = None,
 ) -> FastAPI:
+    descriptors = agents_dir or (home or Path.home()) / ".config" / "agents"
+
+    def local_now() -> datetime:
+        return datetime.now().astimezone()
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # Before serving: a pause arriving mid-reattach would miss the CLI and leave it running.
@@ -437,6 +463,18 @@ def create_app(
     async def plan_usage() -> list[PlanUsage]:
         # None outside the service: the panel then hides the strip.
         return await GetPlanUsage(usage)() if usage else []
+
+    @app.get("/api/agents")
+    async def list_agents() -> list[Agent]:
+        return await asyncio.to_thread(ListAgents(descriptors, local_now))
+
+    @app.get("/api/agents/{agent_id}")
+    async def get_agent(agent_id: str, days: _Days = _Days.DAY) -> AgentDetail:
+        return await asyncio.to_thread(GetAgent(descriptors, local_now), agent_id, int(days))
+
+    @app.post("/api/agents/{agent_id}/rules", status_code=204)
+    async def save_agent_rules(agent_id: str, body: NewRules) -> None:
+        await asyncio.to_thread(SaveAgentRules(descriptors), agent_id, body.text)
 
     @app.get("/api/push/key")
     async def get_push_key() -> PushKey | None:
