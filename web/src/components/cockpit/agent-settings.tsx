@@ -34,6 +34,8 @@ const WEEKDAYS = [
   { value: "sun", label: "dom" },
 ]
 const DEFAULT_WINDOW: Window = { start: "08:00", end: "18:00" }
+// the switch is small; an invisible margin around it makes the touch target 44px
+const SWITCH_TARGET = "relative after:absolute after:-inset-3 after:content-['']"
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; settings: AgentSettings }
 
@@ -165,6 +167,7 @@ function SectionBlock({
               {section.help && <p className="text-sm text-muted-foreground">{section.help}</p>}
             </div>
             <Switch
+              className={SWITCH_TARGET}
               checked={enabled}
               onCheckedChange={(on) => onChange("enabled", on)}
               aria-label={`${section.title} ${enabled ? "ligado" : "desligado"}`}
@@ -211,9 +214,9 @@ function FieldControl({
 }) {
   if (field.type === "toggle")
     return (
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-h-11 items-center justify-between gap-3">
         <FieldLabel field={field} id={id} />
-        <Switch id={id} checked={value === true} onCheckedChange={(on) => onChange(on)} />
+        <Switch id={id} className={SWITCH_TARGET} checked={value === true} onCheckedChange={(on) => onChange(on)} />
       </div>
     )
   if (field.type === "time_window") return <TimeWindowField field={field} id={id} value={value} onChange={onChange} />
@@ -301,10 +304,11 @@ function TimeWindowField({
   const shown = window ?? DEFAULT_WINDOW
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-h-11 items-center justify-between gap-3">
         <FieldLabel field={field} id={`${id}-start`} />
         {field.optional && (
           <Switch
+            className={SWITCH_TARGET}
             checked={on}
             onCheckedChange={(next) => onChange(next ? DEFAULT_WINDOW : null)}
             aria-label={`${field.label} ${on ? "ligado" : "desligado"}`}
