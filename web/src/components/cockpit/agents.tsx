@@ -168,8 +168,11 @@ export function AlertRow({ alert, withDate = false }: { alert: AgentAlert; withD
         </span>
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="inline-flex w-20 shrink-0 items-center gap-1.5">
-            <span aria-hidden className={cn("size-2 rounded-full", incident ? "bg-destructive" : "bg-warning")} />
-            {categoryLabel(alert.category)}
+            <span
+              aria-hidden
+              className={cn("size-2 shrink-0 rounded-full", incident ? "bg-destructive" : "bg-warning")}
+            />
+            <span className="min-w-0 truncate">{categoryLabel(alert.category)}</span>
           </span>
           <span className="truncate">
             {alert.author} em {alert.place}

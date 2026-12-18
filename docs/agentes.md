@@ -115,7 +115,7 @@ prompt, o que for). O agente **relê o arquivo a cada rodada**, então a mudanç
 - Link simbólico é seguido: o link continua e o destino recebe o texto. As permissões do arquivo
   são mantidas (um arquivo novo nasce só seu, `600`).
 - Se o arquivo não puder ser lido (não é arquivo comum, sem permissão, não é UTF-8 ou passa de
-  20 KB), a página Regras abre vazia com um aviso.
+  20 KB), a página Regras mostra um erro e não deixa editar, para não sobrescrever o arquivo.
 - Se o arquivo ainda não existe, a página abre vazia e a pasta é criada ao salvar.
 - O limite é 20 KB.
 - Salvar substitui o arquivo inteiro; se duas pessoas editarem ao mesmo tempo, a última vence.
