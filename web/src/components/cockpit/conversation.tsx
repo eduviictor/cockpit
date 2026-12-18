@@ -687,9 +687,11 @@ function Conversation({ session, onChange }: { session: Session; onChange: (sess
   // Opening a paused session means wanting to talk to it: resume once, without a click.
   const autoResumed = useRef<string | null>(null)
   useEffect(() => {
-    // An archived one is opened to read; resuming would bring it back to the board.
-    if (!canResume || session.archived || autoResumed.current === sessionId) return
+    // Decided once, as the page opens: a session paused here afterwards must stay paused.
+    if (autoResumed.current === sessionId) return
     autoResumed.current = sessionId
+    // An archived one is opened to read; resuming would bring it back to the board.
+    if (!canResume || session.archived) return
     // Deferred: the effect body must not set state (toggle does). Not cleared, so a re-render keeps it.
     setTimeout(() => void toggle(), 0)
   })

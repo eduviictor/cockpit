@@ -5,8 +5,8 @@ from fakes import NOW, FakeAgent, InMemoryStore
 
 from cockpit.app.delete_session import DeleteSession
 from cockpit.app.registry import SessionRegistry
-from cockpit.core.errors import InvalidStateError
-from cockpit.core.models import Account, Session, SessionStatus
+from cockpit.core.errors import LiveInTerminalError
+from cockpit.core.models import Account, Origin, Session, SessionStatus
 
 
 def saved(sid: str, claude: str | None) -> Session:
@@ -63,13 +63,13 @@ class TestDeleteSession:
         asyncio.run(sut("never-ran"))
         assert catalog.forgotten == []
 
-    def test_should_keep_the_history_when_the_session_stays(
+    def test_should_keep_the_history_of_a_session_open_in_the_terminal(
         self, sut: DeleteSession, registry: SessionRegistry, catalog: FakeCatalog
     ) -> None:
-        async def scenario() -> None:
-            await registry.resume("a")
-            await sut("a")
-
-        with pytest.raises(InvalidStateError):
-            asyncio.run(scenario())
+        live = saved("t", "c9").model_copy(
+            update={"origin": Origin.TERMINAL, "live_in_terminal": True}
+        )
+        registry.merge_terminal([live])
+        with pytest.raises(LiveInTerminalError):
+            asyncio.run(sut("t"))
         assert catalog.forgotten == []

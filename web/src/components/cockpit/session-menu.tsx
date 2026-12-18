@@ -139,8 +139,8 @@ export function SessionMenu({
 
   const [deleting, setDeleting] = useState(false)
   const router = useRouter()
-  // Only a closed session: one running would lose its CLI mid turn.
-  const deletable = (session.status === "paused" || session.status === "crashed") && !session.live_in_terminal
+  // An open one is paused first by the server; one open in the terminal is the terminal's.
+  const deletable = !session.live_in_terminal
   const archive = (archived: boolean) => archiveSession(session.id, archived, onChange)
   const pin = () => pinSession(session.id, !session.pinned, onChange)
 
@@ -151,7 +151,8 @@ export function SessionMenu({
         <AlertDialogHeader>
           <AlertDialogTitle>Apagar “{session.title}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            A conversa e os anexos somem do cockpit e do Claude Code. Não dá para desfazer.
+            {session.status === "running" && "O que ela está fazendo agora para. "}A conversa e os anexos somem do
+            cockpit e do Claude Code. Não dá para desfazer.
             {isolated && " A cópia isolada fica na pasta dela; apague pelo git quando quiser."}
           </AlertDialogDescription>
         </AlertDialogHeader>
