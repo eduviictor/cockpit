@@ -31,7 +31,7 @@ export function AppNav({ onNew }: { onNew: () => void }) {
   return (
     <nav
       aria-label="Menu"
-      className="sticky top-0 hidden h-svh w-56 shrink-0 flex-col gap-1 border-r bg-sidebar px-2 py-4 text-sidebar-foreground md:flex"
+      className="sticky top-0 hidden h-svh w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r bg-sidebar px-2 py-4 text-sidebar-foreground md:flex"
     >
       <div className="px-2 pb-3">
         <BrandMark />

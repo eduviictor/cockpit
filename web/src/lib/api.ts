@@ -115,6 +115,7 @@ export type ApiErrorCode =
   | "agent_not_found"
   | "rules_too_large"
   | "rules_not_supported"
+  | "invalid_rules"
   | "not_supervised"
   | "update_in_progress"
   | "invalid_folder"
@@ -147,7 +148,13 @@ export type AgentAlert = {
   category: string
 }
 // rules: null when the agent declares no rules file, "" when the file does not exist yet.
-export type AgentDetail = Agent & { alerts: AgentAlert[]; rules: string | null }
+// rules_hint: a line the agent gives about its rules format; rules_unreadable: the file exists but could not be read.
+export type AgentDetail = Agent & {
+  alerts: AgentAlert[]
+  rules: string | null
+  rules_hint: string
+  rules_unreadable: boolean
+}
 
 export class ApiError extends Error {
   constructor(readonly code: ApiErrorCode) {

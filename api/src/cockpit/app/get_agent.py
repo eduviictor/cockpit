@@ -1,9 +1,23 @@
+import logging
+import stat
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from cockpit.app.agent_files import build_agent, load_descriptor
+from cockpit.app.agent_files import RULES_LIMIT, build_agent, load_descriptor
 from cockpit.core.models import AgentDetail
+
+logger = logging.getLogger(__name__)
+
+
+def _read_rules(path: Path) -> str:
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError("not a regular file")
+    with path.open("rb") as file:
+        data = file.read(RULES_LIMIT + 1)
+    if len(data) > RULES_LIMIT:
+        raise ValueError("larger than the rules limit")
+    return data.decode("utf-8")
 
 
 class GetAgent:
@@ -17,7 +31,11 @@ class GetAgent:
         if path is None:
             return detail
         try:
-            detail.rules = path.read_text(encoding="utf-8")
+            detail.rules = _read_rules(path)
         except FileNotFoundError:
             detail.rules = ""
+        except (OSError, ValueError) as error:
+            logger.warning("agent %s rules unreadable: %s", agent_id, error)
+            detail.rules = ""
+            detail.rules_unreadable = True
         return detail

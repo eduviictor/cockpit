@@ -924,13 +924,19 @@ Avisa quando alguém pedir aprovação ou houver incidente.
 ## #pix-auto
 Avisa só quando o relatório disser que tem problema. Ignora "tudo ok". Não repete o mesmo problema.`
 
-export const edithQuiet = { ...edith, alerts: [], rules: edithRules }
+const edithRulesFields = {
+  rules: edithRules,
+  rules_hint: "Um título ## #canal por canal vigiado. Escreva em português o que precisa de você.",
+  rules_unreadable: false,
+}
+
+export const edithQuiet = { ...edith, alerts: [], ...edithRulesFields }
 
 export const edithBusy = {
   ...edith,
   alerts_today: 3,
   seen_today: 41,
-  rules: edithRules,
+  ...edithRulesFields,
   alerts: [
     {
       sent_at: minutesAgo(12),

@@ -448,3 +448,5 @@ class AgentAlert(BaseModel):
 class AgentDetail(Agent):
     alerts: list[AgentAlert]
     rules: str | None
+    rules_hint: str = ""
+    rules_unreadable: bool = False

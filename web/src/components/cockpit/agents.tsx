@@ -108,7 +108,9 @@ export function AgentsSettingsRow({ agents }: { agents: Agent[] }) {
   return (
     <Link href="/agentes" className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted/50">
       <AgentDot status={worst} />
-      <span className="flex-1 text-base">Agentes</span>
+      <span className="flex-1 text-base">
+        Agentes<span className="sr-only">, {agentStatusLabel[worst]}</span>
+      </span>
       <span className="text-sm text-muted-foreground">
         {agents.length === 1 ? "1 agente" : `${agents.length} agentes`}
       </span>
@@ -147,7 +149,9 @@ export const alertsText = (n: number) => (n === 1 ? "1 aviso hoje" : `${n} aviso
 export const lastRunText = (agent: Agent, now: number) =>
   agent.last_run ? formatAgo(agent.last_run, now) : "nunca rodou"
 
-const categoryLabel = (category: string) => (category === "incident" ? "Incidente" : "Pedido")
+// The two categories the docs name get a word; any other shows as the agent wrote it.
+const categoryLabel = (category: string) =>
+  category === "incident" ? "Incidente" : category === "needs_you" ? "Pedido" : category
 
 export function AlertRow({ alert, withDate = false }: { alert: AgentAlert; withDate?: boolean }) {
   const incident = alert.category === "incident"

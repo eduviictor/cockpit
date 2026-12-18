@@ -68,3 +68,7 @@ class RulesTooLargeError(CockpitError):
 
 class RulesNotSupportedError(CockpitError):
     code = "rules_not_supported"
+
+
+class InvalidRulesError(CockpitError):
+    code = "invalid_rules"

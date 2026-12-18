@@ -12,7 +12,9 @@ O cockpit não roda, não liga nem desliga o agente. Só lê esses arquivos.
 
 Um arquivo JSON por agente, em `~/.config/agents/<id>.json`. O `<id>` usa só letras minúsculas,
 números e hífen (`edith`, `conferencia-nf`). Para usar outra pasta, defina `COCKPIT_AGENTS_DIR`
-antes de subir o cockpit. Sem nenhum descritor, a seção Agentes não aparece.
+antes de subir a API você mesmo. O serviço instalado (`make service`) sempre usa
+`~/.config/agents`. Mantenha essa pasta gravável só por você: quem escreve nela decide o que o
+cockpit lê e edita. Sem nenhum descritor, a seção Agentes não aparece.
 
 | Campo | Obrigatório | Padrão | O que é |
 |---|---|---|---|
@@ -20,10 +22,11 @@ antes de subir o cockpit. Sem nenhum descritor, a seção Agentes não aparece.
 | `state` | sim | | Caminho do arquivo de estado. |
 | `description` | não | `""` | Uma frase sobre o que o agente faz. |
 | `rules` | não | sem regras | Caminho do arquivo de regras. Sem ele, a página Regras não edita nada. |
+| `rules_hint` | não | `""` | Uma linha de ajuda mostrada sob o título Regras (ex.: `Um título ## #canal por canal vigiado.`). |
 | `interval_minutes` | não | `15` | De quantos em quantos minutos o agente deveria rodar (inteiro, 1 ou mais). |
 
-Nos caminhos, `~` vale a sua pasta pessoal. Descritor inválido (JSON quebrado, sem `name` ou
-`state`) é ignorado, com um aviso no log do cockpit, e não derruba os outros agentes.
+Os caminhos precisam ser absolutos ou começar com `~` (a sua pasta pessoal); caminho relativo
+invalida o descritor. Descritor inválido (JSON quebrado, sem `name` ou `state`, caminho ruim) é ignorado, com um aviso no log do cockpit, e não derruba os outros agentes.
 
 ```json
 {
@@ -53,7 +56,7 @@ Cada item:
 | `alerted_at` | não | Quando o agente avisou você sobre ela. Só itens com isso são "avisos". |
 | `seen_at` | não | Quando o agente viu o item, avisando ou não. |
 | `author`, `place`, `link`, `summary` | não | Quem, onde, link e resumo, em texto. |
-| `category` | não | Texto livre. A tela pinta `incident` de vermelho e qualquer outro valor de amarelo. |
+| `category` | não | Texto livre. `incident` aparece como "Incidente", em vermelho; `needs_you` como "Pedido", em âmbar; qualquer outro valor aparece como escrito, em âmbar. |
 
 ```json
 {
@@ -87,6 +90,15 @@ Nesta ordem:
 
 Por isso o agente deve gravar `last_run` toda rodada, mesmo quando não achou nada.
 
+Motivos comuns para aparecer "Falhando":
+
+- `failing_since` preenchido e nunca limpo (`null`) depois que o agente voltou.
+- O arquivo de estado não existe (caminho errado no descritor, agente nunca rodou), não é um
+  arquivo comum ou passa de 10 MB.
+- Datas sem fuso, como o `datetime.now().isoformat()` do Python (`2026-12-18T09:30:00`): ponha o
+  fuso (`-03:00` ou `Z`).
+- `items` que não é um objeto (por exemplo, uma lista).
+
 "Hoje" é desde a meia-noite do relógio do computador onde o cockpit roda. A Visão geral conta
 quantos itens têm `alerted_at` (avisos) e `seen_at` (vistos) de hoje; a página Avisos lista os de
 hoje ou dos últimos 7 dias (desde a meia-noite de seis dias atrás), os mais novos primeiro.
@@ -97,6 +109,13 @@ Se o descritor tem `rules`, o cockpit mostra esse arquivo na página Regras e de
 É texto livre: o formato é o que o seu agente entender (uma lista de palavras a ignorar, um
 prompt, o que for). O agente **relê o arquivo a cada rodada**, então a mudança vale na próxima.
 
+- O arquivo é lido e sobrescrito como está, com as suas permissões de usuário, e o texto aparece
+  para quem abrir o cockpit (também no celular, pela tailnet). Aponte para um arquivo só do agente,
+  nunca para configuração de shell, chaves ou outro arquivo seu.
+- Link simbólico é seguido: o link continua e o destino recebe o texto. As permissões do arquivo
+  são mantidas (um arquivo novo nasce só seu, `600`).
+- Se o arquivo não puder ser lido (não é arquivo comum, sem permissão, não é UTF-8 ou passa de
+  20 KB), a página Regras abre vazia com um aviso.
 - Se o arquivo ainda não existe, a página abre vazia e a pasta é criada ao salvar.
 - O limite é 20 KB.
 - Salvar substitui o arquivo inteiro; se duas pessoas editarem ao mesmo tempo, a última vence.
@@ -110,8 +129,9 @@ prompt, o que for). O agente **relê o arquivo a cada rodada**, então a mudanç
 
 ## O que o cockpit lê e escreve
 
-Lê o descritor e o arquivo de estado. **Escreve apenas o arquivo de regras declarado no descritor**,
-e só quando você salva pela tela; nunca apaga nem mexe em outro arquivo.
+Lê o descritor, o arquivo de estado e o de regras. **Escreve apenas o arquivo de regras declarado no
+descritor** (seguindo link simbólico, se houver), e só quando você salva pela tela. No mesmo lugar
+cria um arquivo temporário por instantes, para a troca ser atômica. Não apaga nada.
 
 ## Exemplo mínimo em shell
 

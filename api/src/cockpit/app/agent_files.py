@@ -1,5 +1,6 @@
 import logging
 import re
+import stat
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,21 @@ from cockpit.core.models import Agent, AgentAlert, AgentDetail, AgentStatus
 logger = logging.getLogger(__name__)
 
 _ID = re.compile(r"[a-z0-9-]+")
+RULES_LIMIT = 20 * 1024
+_STATE_LIMIT = 10 * 1024 * 1024
+
+
+def _absolute(raw: str) -> str:
+    # expanduser raises RuntimeError for an unknown ~user.
+    if "\0" in raw:
+        raise ValueError("invalid path")
+    try:
+        path = Path(raw).expanduser()
+    except RuntimeError as error:
+        raise ValueError("invalid path") from error
+    if not path.is_absolute():
+        raise ValueError("path must be absolute or start with ~")
+    return str(path)
 
 
 class Descriptor(BaseModel):
@@ -19,11 +35,17 @@ class Descriptor(BaseModel):
     description: str = ""
     state: str = Field(min_length=1)
     rules: str | None = Field(default=None, min_length=1)
+    rules_hint: str = ""
     interval_minutes: int = Field(default=15, ge=1)
+
+    @field_validator("state", "rules")
+    @classmethod
+    def _absolute_path(cls, raw: str | None) -> str | None:
+        return None if raw is None else _absolute(raw)
 
     @property
     def rules_path(self) -> Path | None:
-        return Path(self.rules).expanduser() if self.rules else None
+        return Path(self.rules) if self.rules else None
 
 
 class _Item(BaseModel):
@@ -80,10 +102,14 @@ def descriptor_ids(folder: Path) -> list[str]:
 
 
 def _read_state(descriptor: Descriptor) -> _State | None:
+    path = Path(descriptor.state)
     try:
-        return _State.model_validate_json(Path(descriptor.state).expanduser().read_bytes())
-    except (OSError, ValidationError):
-        logger.warning("agent state %s unreadable", descriptor.state)
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > _STATE_LIMIT:
+            raise ValueError("not a regular file or too large")
+        return _State.model_validate_json(path.read_bytes())
+    except (OSError, ValueError) as error:
+        logger.warning("agent state %s unreadable: %s", descriptor.state, error)
         return None
 
 
@@ -98,7 +124,7 @@ def _status(descriptor: Descriptor, state: _State | None, now: datetime) -> Agen
 
 def midnight(now: datetime, days_back: int = 0) -> datetime:
     day = now.date() - timedelta(days=days_back)
-    return datetime.combine(day, time.min, tzinfo=now.tzinfo).astimezone()
+    return datetime.combine(day, time.min).astimezone()
 
 
 def build_agent(folder: Path, agent_id: str, now: datetime, days: int = 1) -> AgentDetail:
@@ -124,6 +150,7 @@ def build_agent(folder: Path, agent_id: str, now: datetime, days: int = 1) -> Ag
         seen_today=sum(1 for i in items if i.seen_at and i.seen_at >= today),
         alerts=[AgentAlert.model_validate(i, from_attributes=True) for i in alerted],
         rules=None,
+        rules_hint=descriptor.rules_hint,
     )
 
 

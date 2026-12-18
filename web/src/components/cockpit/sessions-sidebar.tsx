@@ -207,7 +207,7 @@ export function SessionsSidebar({
 
   return (
     // A column of its own next to the menu, as in the Oficina; it stays in the page flow (no overlay).
-    <Sidebar collapsible="none" data-sidebar="sidebar" className="sticky top-0 hidden h-svh border-r md:flex">
+    <Sidebar collapsible="none" data-sidebar="sidebar" className="sticky top-0 hidden h-svh border-r lg:flex">
       <SidebarHeader className="px-3 pt-4">
         <h2 className="px-2 text-lg font-semibold">Sessões</h2>
       </SidebarHeader>

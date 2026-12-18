@@ -13,13 +13,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useNow } from "@/hooks/use-sessions"
 import { type AgentAlert, type AgentDetail, ApiError, api } from "@/lib/api"
-import { formatAgo, formatClock, formatInteger } from "@/lib/format"
+import { formatAgo, formatClock, formatDayClock, formatInteger } from "@/lib/format"
 
 import { agentHref, agentSections, AgentStatusTag, AlertRow } from "./agents"
 
 const MAX_RULES_BYTES = 20 * 1024
 const WARN_RULES_BYTES = 18 * 1024
-const RULES_EXAMPLE = "## #pagamentos\nAvise se alguém pedir aprovação ou se houver incidente."
 
 export type AgentSection = "" | "avisos" | "regras"
 
@@ -93,6 +92,15 @@ export function AgentPage({ id, section }: { id: string; section: AgentSection }
             title="Este agente não tem regras"
             description="Ele não declarou um arquivo de regras no descritor."
           />
+        ) : agent.rules_unreadable ? (
+          <ErrorState
+            title="Não deu para ler o arquivo de regras"
+            description="Ele existe, mas o cockpit não conseguiu abrir. Veja o log no computador."
+            onRetry={() => {
+              setLoad({ status: "loading" })
+              setAttempt((n) => n + 1)
+            }}
+          />
         ) : (
           <RulesEditor agent={agent} rules={agent.rules} />
         ))}
@@ -131,7 +139,7 @@ function Overview({ agent, now }: { agent: AgentDetail; now: number }) {
         <Metric label="Avisos hoje">
           <span className="font-heading text-4xl tabular-nums sm:text-5xl">{formatInteger(agent.alerts_today)}</span>
         </Metric>
-        <Metric label="Mensagens vistas">
+        <Metric label="Vistos hoje">
           <span className="text-2xl tabular-nums">{formatInteger(agent.seen_today)}</span>
         </Metric>
         <Metric label="Última rodada">
@@ -193,13 +201,17 @@ function AlertList({ agent, alerts, withDate }: { agent: AgentDetail; alerts: Ag
         title={withDate ? "Nada precisou de você nos últimos 7 dias." : "Nada precisou de você hoje."}
         description={
           agent.seen_today > 0
-            ? `${agent.name} viu ${formatInteger(agent.seen_today)} ${agent.seen_today === 1 ? "mensagem" : "mensagens"} hoje.`
-            : "Nenhuma mensagem vista hoje ainda."
+            ? `${agent.name} viu ${formatInteger(agent.seen_today)} ${agent.seen_today === 1 ? "item" : "itens"} hoje.`
+            : `${agent.name} ainda não viu nada hoje.`
         }
       />
     </div>
   )
 }
+
+// "09:30" when it was today, "05/12 09:30" when it started on another day.
+const since = (iso: string) =>
+  new Date(iso).toDateString() === new Date().toDateString() ? formatClock(iso) : formatDayClock(iso)
 
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -215,7 +227,7 @@ function StatusNotice({ agent, now }: { agent: AgentDetail; now: number }) {
     return (
       <p role="status" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm">
         {agent.failing_since
-          ? `${agent.name} está falhando desde ${formatClock(agent.failing_since)}.`
+          ? `${agent.name} está falhando desde ${since(agent.failing_since)}.`
           : `${agent.name} está falhando.`}{" "}
         Os avisos podem estar parados; veja o log no computador.
       </p>
@@ -268,15 +280,14 @@ function RulesEditor({ agent, rules }: { agent: AgentDetail; rules: string }) {
           <label htmlFor="agent-rules">Regras</label>
         </h2>
         <p className="text-sm text-muted-foreground">
-          Um título <code className="text-xs">## #canal</code> por canal vigiado. Escreva em português o que precisa de
-          você.
+          {agent.rules_hint || `O texto que ${agent.name} relê a cada rodada.`}
         </p>
       </div>
       <Textarea
         id="agent-rules"
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder={RULES_EXAMPLE}
+        placeholder={`Escreva aqui o que ${agent.name} deve vigiar e quando avisar você.`}
         className="max-h-[60vh] min-h-64 resize-y text-base md:min-h-80"
       />
       <div className="flex flex-wrap items-center justify-end gap-3 max-md:flex-col-reverse max-md:items-stretch">

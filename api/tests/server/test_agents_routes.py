@@ -1,4 +1,6 @@
 import json
+import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -6,6 +8,7 @@ import pytest
 from fakes import FakeAgent, InMemoryStore
 from fastapi.testclient import TestClient
 
+from cockpit.app.agent_files import midnight
 from cockpit.app.registry import SessionRegistry
 from cockpit.server.app import create_app
 from cockpit.server.main import agents_dir_from_env
@@ -292,3 +295,200 @@ class TestAgentsDirFromEnv:
         monkeypatch.delenv("COCKPIT_AGENTS_DIR", raising=False)
 
         assert agents_dir_from_env() is None
+
+
+class TestDescriptorPaths:
+    @pytest.mark.parametrize(
+        "bad",
+        ["relative/state.json", "~nouser_x/a", "/tmp/with\x00nul"],  # noqa: S108
+    )
+    @pytest.mark.parametrize("field", ["state", "rules"])
+    def test_should_skip_an_agent_with_an_unusable_path_and_list_the_others(
+        self, sut: TestClient, folder: AgentFolder, field: str, bad: str
+    ) -> None:
+        folder.declare("good")
+        folder.declare("broken", **{field: bad})
+
+        response = sut.get("/api/agents")
+
+        assert response.status_code == 200
+        assert [a["id"] for a in response.json()] == ["good"]
+
+    def test_should_expand_the_home_in_declared_paths(
+        self, sut: TestClient, folder: AgentFolder, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("HOME", str(folder.state.parent))
+        folder.declare(state="~/state.json", rules="~/rules.md")
+        folder.write_state(last_run=_iso(_now()), items={})
+
+        assert sut.get("/api/agents").json()[0]["status"] == "ok"
+
+
+class TestRulesHint:
+    def test_should_return_the_hint_with_the_agent(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.declare(rules_hint="One line per channel.")
+
+        assert sut.get("/api/agents/edith").json()["rules_hint"] == "One line per channel."
+
+    def test_should_default_the_hint_to_empty(self, sut: TestClient, folder: AgentFolder) -> None:
+        folder.declare()
+
+        assert sut.get("/api/agents/edith").json()["rules_hint"] == ""
+
+
+class TestSaveRulesFile:
+    def test_should_keep_the_symlink_and_write_the_target(
+        self, sut: TestClient, folder: AgentFolder, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "real.md"
+        target.write_text("old")
+        folder.rules.parent.mkdir()
+        folder.rules.symlink_to(target)
+        folder.declare()
+
+        sut.post("/api/agents/edith/rules", json={"text": "new"})
+
+        assert folder.rules.is_symlink()
+        assert target.read_text() == "new"
+
+    def test_should_keep_the_mode_of_an_existing_file(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.rules.parent.mkdir()
+        folder.rules.write_text("old")
+        folder.rules.chmod(0o640)
+        folder.declare()
+
+        sut.post("/api/agents/edith/rules", json={"text": "new"})
+
+        assert folder.rules.stat().st_mode & 0o777 == 0o640
+
+    def test_should_create_a_new_file_private_to_the_user(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.declare()
+
+        sut.post("/api/agents/edith/rules", json={"text": "new"})
+
+        assert folder.rules.stat().st_mode & 0o777 == 0o600
+
+    def test_should_refuse_text_that_cannot_be_encoded(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.declare()
+
+        response = sut.post(
+            "/api/agents/edith/rules",
+            content=b'{"text": "bad \\ud800"}',
+            headers={"content-type": "application/json"},
+        )
+
+        assert (response.status_code, response.json()) == (400, {"error": "invalid_rules"})
+        assert not folder.rules.exists()
+
+
+class TestUnreadableRules:
+    @pytest.fixture
+    def declared(self, folder: AgentFolder) -> AgentFolder:
+        folder.declare()
+        folder.rules.parent.mkdir()
+        return folder
+
+    def _get(self, sut: TestClient) -> dict[str, object]:
+        response = sut.get("/api/agents/edith")
+        assert response.status_code == 200
+        return dict(response.json())
+
+    def test_should_flag_a_rules_path_that_is_a_directory(
+        self, sut: TestClient, declared: AgentFolder
+    ) -> None:
+        declared.rules.mkdir()
+
+        body = self._get(sut)
+
+        assert (body["rules"], body["rules_unreadable"]) == ("", True)
+
+    def test_should_flag_a_rules_file_without_permission(
+        self, sut: TestClient, declared: AgentFolder
+    ) -> None:
+        declared.rules.write_text("x")
+        declared.rules.chmod(0)
+
+        assert self._get(sut)["rules_unreadable"] is True
+
+    def test_should_flag_a_rules_file_that_is_not_utf8(
+        self, sut: TestClient, declared: AgentFolder
+    ) -> None:
+        declared.rules.write_bytes(b"\xff\xfe\x00")
+
+        assert self._get(sut)["rules_unreadable"] is True
+
+    def test_should_flag_a_rules_file_above_the_limit(
+        self, sut: TestClient, declared: AgentFolder
+    ) -> None:
+        declared.rules.write_text("a" * (20 * 1024 + 1))
+
+        assert self._get(sut)["rules_unreadable"] is True
+
+    def test_should_not_flag_a_readable_or_missing_rules_file(
+        self, sut: TestClient, declared: AgentFolder
+    ) -> None:
+        assert self._get(sut)["rules_unreadable"] is False
+        declared.rules.write_text("ok")
+        assert self._get(sut)["rules_unreadable"] is False
+
+    def test_should_log_the_reason(
+        self, sut: TestClient, declared: AgentFolder, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        declared.rules.write_bytes(b"\xff")
+
+        self._get(sut)
+
+        assert "rules unreadable" in caplog.text
+
+
+class TestUnreadableState:
+    def test_should_be_failing_when_the_state_is_not_a_regular_file(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.declare()
+        folder.state.mkdir()
+
+        assert sut.get("/api/agents").json()[0]["status"] == "failing"
+
+    def test_should_be_failing_when_the_state_is_above_10_mb(
+        self, sut: TestClient, folder: AgentFolder
+    ) -> None:
+        folder.declare()
+        folder.state.write_text(" " * (10 * 1024 * 1024 + 1))
+
+        assert sut.get("/api/agents").json()[0]["status"] == "failing"
+
+    def test_should_log_why_the_state_is_unreadable(
+        self, sut: TestClient, folder: AgentFolder, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        folder.declare()
+        folder.state.write_text('{"last_run": "not a date"}')
+
+        sut.get("/api/agents")
+
+        assert "last_run" in caplog.text
+
+
+class TestMidnight:
+    @pytest.fixture
+    def berlin(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+        monkeypatch.setenv("TZ", "Europe/Berlin")
+        time.tzset()
+        yield
+        monkeypatch.undo()
+        time.tzset()
+
+    @pytest.mark.usefixtures("berlin")
+    def test_should_use_the_offset_of_the_day_itself_across_a_dst_change(self) -> None:
+        now = datetime(2026, 4, 2, 12).astimezone()
+
+        assert midnight(now, 6).utcoffset() == timedelta(hours=1)
+        assert midnight(now).utcoffset() == timedelta(hours=2)
