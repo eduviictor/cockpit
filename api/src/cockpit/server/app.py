@@ -271,11 +271,11 @@ def create_app(
         # The Next proxy rewrites Host to this server and keeps the browser's in x-forwarded-host.
         names = _host_names(request)
         origin = request.headers.get("origin")
-        if not (
-            _is_local(names, origin)
-            or _is_owner_via_tailscale(request, names, origin, remote() if remote else None)
-        ):
-            return _forbidden()
+        if not _is_local(names, origin):
+            # In a thread: the Tailscale CLI must not stall the streams of everyone else.
+            me = await asyncio.to_thread(remote) if remote else None
+            if not _is_owner_via_tailscale(request, names, origin, me):
+                return _forbidden()
         is_json = (request.headers.get("content-type") or "").startswith("application/json")
         if request.method == "POST" and not is_json:
             return _forbidden()

@@ -9,6 +9,9 @@ from cockpit.server.app import Remote
 
 logger = logging.getLogger(__name__)
 
+# The CLI answers in milliseconds; a hung tailscaled must not hold a request forever.
+_TIMEOUT_SECONDS = 5
+
 # Absolute paths: the service runs with a minimal PATH. Linux first, then the macOS app's CLI.
 _TAILSCALE = (
     "/usr/bin/tailscale",
@@ -34,9 +37,13 @@ def remote_from_status(status: dict[str, Any], port: int) -> Remote | None:
 def read_remote(port: int) -> Remote | None:
     try:
         result = subprocess.run(  # noqa: S603
-            [tailscale_binary(), "status", "--json"], capture_output=True, check=True, text=True
+            [tailscale_binary(), "status", "--json"],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=_TIMEOUT_SECONDS,
         )
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.SubprocessError):
         logger.warning("tailscale is not answering, remote access stays off for now")
         return None
     return remote_from_status(json.loads(result.stdout), port)
@@ -44,6 +51,7 @@ def read_remote(port: int) -> Remote | None:
 
 class TailscaleRemote:
     # Asked on the first request from outside, not at startup: on boot Tailscale may still be off.
+    # Kept once found, as before: a login change on Tailscale still needs a restart.
     def __init__(self, port: int) -> None:
         self._port = port
         self._remote: Remote | None = None

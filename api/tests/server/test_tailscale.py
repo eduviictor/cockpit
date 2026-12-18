@@ -50,7 +50,7 @@ class TestReadRemote:
         assert calls == [
             (
                 ["/usr/bin/tailscale", "status", "--json"],
-                {"capture_output": True, "check": True, "text": True},
+                {"capture_output": True, "check": True, "text": True, "timeout": 5},
             )
         ]
 
@@ -58,6 +58,7 @@ class TestReadRemote:
         "error",
         [
             subprocess.CalledProcessError(1, "tailscale"),
+            subprocess.TimeoutExpired("tailscale", 5),
             FileNotFoundError("/usr/bin/tailscale"),
         ],
     )
