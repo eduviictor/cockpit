@@ -6,7 +6,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import type { Agent, AgentAlert, AgentStatus } from "@/lib/api"
-import { formatAgo, formatClock, formatDateTime } from "@/lib/format"
+import { formatAgo, formatClock, formatDayClock } from "@/lib/format"
 
 export const agentStatusLabel: Record<AgentStatus, string> = { ok: "Ok", failing: "Falhando", stopped: "Parado" }
 
@@ -75,21 +75,25 @@ export function AgentsNav({ agents }: { agents: Agent[] }) {
                 </span>
               )}
             </Link>
-            {open &&
-              agentSections.map((section) => {
-                const href = agentHref(agent.id, section.slug)
-                const active = pathname === href
-                return (
-                  <Link
-                    key={section.slug}
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(navItem, "pl-9 text-muted-foreground", active && cn(navActive, "text-foreground"))}
-                  >
-                    {section.label}
-                  </Link>
-                )
-              })}
+            {open && (
+              // a guide line under the agent so its pages read as its children, not as siblings
+              <div className="ml-[17px] space-y-0.5 border-l pl-2">
+                {agentSections.map((section) => {
+                  const href = agentHref(agent.id, section.slug)
+                  const active = pathname === href
+                  return (
+                    <Link
+                      key={section.slug}
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(navItem, "text-muted-foreground", active && cn(navActive, "text-foreground"))}
+                    >
+                      {section.label}
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )
       })}
@@ -155,7 +159,7 @@ export function AlertRow({ alert, withDate = false }: { alert: AgentAlert; withD
         <span className="flex items-start gap-3">
           <span className="line-clamp-2 font-medium md:truncate">{alert.summary}</span>
           <span className="ml-auto shrink-0 text-sm text-muted-foreground tabular-nums">
-            {withDate ? formatDateTime(alert.sent_at) : formatClock(alert.sent_at)}
+            {withDate ? formatDayClock(alert.sent_at) : formatClock(alert.sent_at)}
           </span>
         </span>
         <span className="flex items-center gap-2 text-sm text-muted-foreground">

@@ -157,7 +157,7 @@ function Alerts({ agent, week }: { agent: AgentDetail; week: boolean }) {
       href={href}
       aria-current={on ? "page" : undefined}
       className={cn(
-        "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm text-muted-foreground",
+        "inline-flex min-h-11 items-center rounded-full border px-4 text-sm text-muted-foreground md:min-h-9",
         on && "border-primary bg-primary/10 font-medium text-foreground",
       )}
     >
@@ -178,7 +178,7 @@ function Alerts({ agent, week }: { agent: AgentDetail; week: boolean }) {
 function AlertList({ agent, alerts, withDate }: { agent: AgentDetail; alerts: AgentAlert[]; withDate: boolean }) {
   if (alerts.length > 0)
     return (
-      <ul className="max-w-4xl divide-y overflow-hidden rounded-xl border bg-card">
+      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {alerts.map((alert) => (
           <li key={`${alert.sent_at}-${alert.link}`}>
             <AlertRow alert={alert} withDate={withDate} />
@@ -187,7 +187,7 @@ function AlertList({ agent, alerts, withDate }: { agent: AgentDetail; alerts: Ag
       </ul>
     )
   return (
-    <div className="max-w-4xl rounded-xl border bg-card">
+    <div className="rounded-xl border bg-card">
       <EmptyState
         icon={CircleCheckIcon}
         title={withDate ? "Nada precisou de você nos últimos 7 dias." : "Nada precisou de você hoje."}
@@ -306,7 +306,7 @@ function AgentSkeleton() {
     <div aria-busy className="space-y-6">
       <Skeleton className="h-9 w-48" />
       <Skeleton className="h-28 w-full rounded-xl" />
-      <Skeleton className="h-48 w-full max-w-4xl rounded-xl" />
+      <Skeleton className="h-48 w-full rounded-xl" />
     </div>
   )
 }

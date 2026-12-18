@@ -403,6 +403,8 @@ function shoot(width: number) {
               return transfer
             }),
           })
+        // a route the dev server compiles on first visit can still be fetching after the fixed pause
+        await page.waitForLoadState("networkidle")
         await page.waitForTimeout(400)
         await page.screenshot({ path: `.shots/${name}.png` })
       })

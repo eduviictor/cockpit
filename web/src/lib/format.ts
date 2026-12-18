@@ -33,6 +33,15 @@ export const formatInteger = (value: number) => integer.format(value)
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso))
 export const formatShortDate = (iso: string) => shortDate.format(new Date(iso))
 export const formatClock = (iso: string) => clock.format(new Date(iso))
+const dayClock = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+})
+// "06/12 10:48": short enough to sit beside a one-line summary on the phone.
+export const formatDayClock = (iso: string) => dayClock.format(new Date(iso)).replace(",", "")
 
 // "agora", "4 min", "1 h 12 min": how long a session has been waiting.
 export function formatWaited(iso: string, now: number) {
