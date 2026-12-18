@@ -22,6 +22,8 @@ cockpit lê e edita. Sem nenhum descritor, a seção Agentes não aparece.
 | `state` | sim | | Caminho do arquivo de estado. |
 | `description` | não | `""` | Uma frase sobre o que o agente faz. |
 | `rules` | não | sem regras | Caminho do arquivo de regras. Sem ele, a página Regras não edita nada. |
+| `settings` | não | sem configurações | Caminho do arquivo de valores das configurações (ver "Configurações"). Sem ele, a página Configurações não aparece. |
+| `settings_sections` | não | `[]` | Esquema do formulário de configurações, em blocos. |
 | `rules_hint` | não | `""` | Uma linha de ajuda mostrada sob o título Regras (ex.: `Um título ## #canal por canal vigiado.`). |
 | `interval_minutes` | não | `15` | De quantos em quantos minutos o agente deveria rodar (inteiro, 1 ou mais). |
 
@@ -120,17 +122,129 @@ prompt, o que for). O agente **relê o arquivo a cada rodada**, então a mudanç
 - O limite é 20 KB.
 - Salvar substitui o arquivo inteiro; se duas pessoas editarem ao mesmo tempo, a última vence.
 
+## Configurações
+
+Se o descritor tem `settings`, cada agente ganha a página **Configurações**. O cockpit monta o
+formulário a partir do esquema `settings_sections` do descritor e não sabe o que cada campo
+significa: grava os valores num arquivo JSON, que o agente **relê a cada rodada**. A página Regras
+continua para orientação em texto livre.
+
+O esquema é uma lista de **blocos**; cada bloco tem campos.
+
+| Campo do bloco | Obrigatório | O que é |
+|---|---|---|
+| `key` | sim | Identificador do bloco: `^[a-z][a-z0-9_]{0,39}$`, único entre os blocos. |
+| `title` | sim | Título mostrado na tela. |
+| `help` | não | Uma linha de ajuda sob o título. |
+| `source` | não | `true` = **bloco de fonte**: ganha um liga/desliga no topo, guardado como `enabled`. Nesse bloco, `enabled` é reservado e não pode ser chave de campo. |
+| `fields` | sim | Lista de campos. |
+
+Cada campo tem `key` (mesma regra, única dentro do bloco), `label` (obrigatório), `help` (opcional),
+`type` e, se quiser, `"optional": true` (o valor pode ser `null`). Tipos e a forma do valor:
+
+| `type` | Valor | Extra no campo | Exemplo do valor |
+|---|---|---|---|
+| `text` | texto, até 200 caracteres | | `"Caixa de entrada"` |
+| `longtext` | texto, até 4000 caracteres | | `"Avisa só quando for cobrança."` |
+| `number` | número | `min`, `max` opcionais | `2.5` |
+| `toggle` | `true` ou `false` | | `true` |
+| `choice` | um dos `options[].value` | `options: [{"value", "label"}]` | `"daily"` |
+| `multi` | lista de `options[].value`, sem repetir | `options` | `["unread", "starred"]` |
+| `tags` | lista de textos (cada um até 100 caracteres, até 50) | | `["Banco", "Fisco"]` |
+| `time_window` | `{"start": "HH:MM", "end": "HH:MM"}`; fim menor ou igual ao início atravessa a meia-noite | | `{"start": "22:00", "end": "07:00"}` |
+| `weekdays` | lista de `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun`, sem repetir | | `["mon", "fri"]` |
+| `list` | lista (até 100) de objetos com as chaves de `item` | `item`: lista de campos, sem `list` dentro | `[{"folder": "Contas", "rule": "..."}]` |
+
+`choice` e `multi` exigem `options`; `list` exige `item`. Esquema inválido (chave fora do padrão ou
+repetida, tipo desconhecido, `options` ou `item` faltando, `list` dentro de `list`) invalida o
+descritor: ele é ignorado, com aviso no log, como qualquer descritor inválido.
+
+### O arquivo de valores
+
+Um JSON objeto: uma chave por bloco e, dentro dela, uma por campo; o bloco de fonte também tem
+`enabled`. Campo ou bloco ausente = o agente usa o padrão dele. Arquivo inexistente = `{}`. O
+cockpit grava o arquivo inteiro ao salvar (caminho absoluto ou `~`, troca atômica, link simbólico
+seguido, permissões mantidas, até 64 KB), e só as chaves que o esquema declara.
+
+- **Valor inválido**: ao salvar, qualquer valor fora do esquema (tipo errado, opção inexistente,
+  texto ou lista acima do limite, hora que não existe, dia repetido, chave desconhecida, `null` em
+  campo não opcional, `enabled` fora de bloco de fonte) devolve `invalid_settings` (400) com o
+  caminho do campo, como `mail.folders.0.rule`, e nada é gravado.
+- **Arquivo ilegível**: se o arquivo existe mas não é um arquivo comum, não pode ser lido, não é
+  JSON objeto ou passa de 64 KB, o cockpit mostra os campos vazios, avisa na tela e registra o motivo
+  no log. Ele não conserta o arquivo; salvar o substitui.
+- **Sem `settings`**: a página não aparece e a API responde `settings_not_supported` (409).
+
+### Exemplo completo
+
+O agente inventado "Vigia" confere caixas de e-mail e agendas.
+
+```json
+{
+  "name": "Vigia",
+  "state": "~/.local/share/vigia/state.json",
+  "settings": "~/.config/vigia/settings.json",
+  "settings_sections": [
+    {"key": "when", "title": "Quando roda", "help": "Vale para todas as fontes.", "fields": [
+      {"key": "active_days", "label": "Dias em que roda", "type": "weekdays",
+       "help": "Nenhum marcado = todos os dias."},
+      {"key": "active_hours", "label": "Horário", "type": "time_window", "optional": true},
+      {"key": "frequency", "label": "Resumo", "type": "choice",
+       "options": [{"value": "instant", "label": "Na hora"}, {"value": "daily", "label": "Diário"}]},
+      {"key": "max_alerts", "label": "Avisos por rodada", "type": "number", "min": 1, "max": 20},
+      {"key": "sound", "label": "Tocar", "type": "toggle"}
+    ]},
+    {"key": "mail", "title": "E-mail", "source": true, "fields": [
+      {"key": "watch", "label": "O que vigiar", "type": "multi",
+       "options": [{"value": "unread", "label": "Não lidos"}, {"value": "starred", "label": "Com estrela"}]},
+      {"key": "account", "label": "Conta", "type": "text"},
+      {"key": "folders", "label": "Pastas", "type": "list", "item": [
+        {"key": "folder", "label": "Pasta", "type": "text"},
+        {"key": "senders", "label": "Só destes remetentes", "type": "tags", "optional": true},
+        {"key": "rule", "label": "O que avisa", "type": "longtext"}
+      ]}
+    ]},
+    {"key": "calendar", "title": "Agenda", "source": true, "fields": [
+      {"key": "lead", "label": "Antecedência (min)", "type": "number", "min": 0}
+    ]}
+  ]
+}
+```
+
+E um arquivo de valores válido para ele:
+
+```json
+{
+  "when": {
+    "active_days": ["mon", "tue", "wed", "thu", "fri"],
+    "active_hours": {"start": "08:00", "end": "19:00"},
+    "frequency": "instant",
+    "max_alerts": 5,
+    "sound": true
+  },
+  "mail": {
+    "enabled": true,
+    "watch": ["unread"],
+    "account": "trabalho",
+    "folders": [
+      {"folder": "Contas", "senders": ["Banco"], "rule": "Avisa só quando houver cobrança."}
+    ]
+  },
+  "calendar": {"enabled": false}
+}
+```
+
 ## Onde aparece na tela
 
-- **Menu Agentes** (à esquerda, no PC): um item por agente, com o estado. Cada agente tem três
-  páginas: **Visão geral** (estado, última rodada, contagens de hoje), **Avisos** (Hoje ou 7 dias)
-  e **Regras**.
-- **No celular**: Ajustes tem a entrada Agentes; as três páginas viram abas no topo.
+- **Menu Agentes** (à esquerda, no PC): um item por agente, com o estado. Cada agente tem até quatro
+  páginas: **Visão geral** (estado, última rodada, contagens de hoje), **Avisos** (Hoje ou 7 dias),
+  **Regras** e **Configurações** (só se o descritor tem `settings`).
+- **No celular**: Ajustes tem a entrada Agentes; as páginas viram abas no topo.
 
 ## O que o cockpit lê e escreve
 
-Lê o descritor, o arquivo de estado e o de regras. **Escreve apenas o arquivo de regras declarado no
-descritor** (seguindo link simbólico, se houver), e só quando você salva pela tela. No mesmo lugar
+Lê o descritor, o arquivo de estado, o de regras e o de configurações. **Escreve apenas os arquivos de
+regras e de configurações declarados no descritor** (seguindo link simbólico, se houver), e só quando você salva pela tela. No mesmo lugar
 cria um arquivo temporário por instantes, para a troca ser atômica. Não apaga nada.
 
 ## Exemplo mínimo em shell

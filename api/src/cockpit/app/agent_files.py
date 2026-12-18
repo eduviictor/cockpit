@@ -1,12 +1,23 @@
+import contextlib
 import logging
+import os
 import re
 import stat
+import tempfile
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import AwareDatetime, BaseModel, Field, ValidationError, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    ValidationError,
+    field_validator,
+)
 
+from cockpit.app.settings_schema import Section, unique_sections
 from cockpit.core.errors import AgentNotFoundError
 from cockpit.core.models import Agent, AgentAlert, AgentDetail, AgentStatus
 
@@ -14,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 _ID = re.compile(r"[a-z0-9-]+")
 RULES_LIMIT = 20 * 1024
+SETTINGS_LIMIT = 64 * 1024
 _STATE_LIMIT = 10 * 1024 * 1024
 
 
@@ -37,8 +49,10 @@ class Descriptor(BaseModel):
     rules: str | None = Field(default=None, min_length=1)
     rules_hint: str = ""
     interval_minutes: int = Field(default=15, ge=1)
+    settings: str | None = Field(default=None, min_length=1)
+    settings_sections: Annotated[list[Section], AfterValidator(unique_sections)] = []
 
-    @field_validator("state", "rules")
+    @field_validator("state", "rules", "settings")
     @classmethod
     def _absolute_path(cls, raw: str | None) -> str | None:
         return None if raw is None else _absolute(raw)
@@ -46,6 +60,10 @@ class Descriptor(BaseModel):
     @property
     def rules_path(self) -> Path | None:
         return Path(self.rules) if self.rules else None
+
+    @property
+    def settings_path(self) -> Path | None:
+        return Path(self.settings) if self.settings else None
 
 
 class _Item(BaseModel):
@@ -147,6 +165,7 @@ def build_agent(folder: Path, agent_id: str, now: datetime, days: int = 1) -> Ag
             for i in _alerted_since(state.items, midnight(now, days - 1))
         ],
         rules=None,
+        has_settings=descriptor.settings is not None,
         rules_hint=descriptor.rules_hint,
     )
 
@@ -158,3 +177,20 @@ def _alerted_since(items: list[_Item], start: datetime) -> list[_Item]:
 
 def to_agent(detail: AgentDetail) -> Agent:
     return Agent.model_validate(detail, from_attributes=True)
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    # A symlinked file keeps its link: the target is the one rewritten.
+    path = path.resolve()
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(data)
+        Path(tmp).chmod(mode)
+        Path(tmp).replace(path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            Path(tmp).unlink()
+        raise

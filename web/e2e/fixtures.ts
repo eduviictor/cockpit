@@ -341,6 +341,7 @@ export async function mockApi(
     accounts?: string[]
     agents?: Fixture[] | "error"
     agent?: Fixture | "error" | "missing"
+    settings?: Fixture
   } = {},
 ) {
   // A copy: settings posted in one test must not leak into the next.
@@ -362,6 +363,10 @@ export async function mockApi(
     if (request.method() === "POST") {
       api.posts.push({ url: url.pathname, body: request.postDataJSON() })
       return route.fulfill({ status: 204, body: "" })
+    }
+    if (url.pathname.endsWith("/settings")) {
+      if (!options.settings) return route.fulfill({ status: 409, json: { error: "settings_not_supported" } })
+      return route.fulfill({ json: options.settings })
     }
     if (url.pathname === "/api/agents") {
       if (options.agents === "error") return route.fulfill({ status: 500, json: {} })
@@ -906,37 +911,38 @@ export async function liveStream(page: Page) {
 // Agents are the user's own programs read from ~/.config/agents; these are made up, like every fixture here.
 const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
 
-export const edith = {
-  id: "edith",
-  name: "Edith",
-  description: "Vigia o Slack do trabalho e avisa no Telegram.",
+export const vigia = {
+  id: "vigia",
+  name: "Vigia",
+  description: "Vigia a caixa de entrada e avisa no Telegram.",
   status: "ok",
   last_run: minutesAgo(8),
   failing_since: null,
   interval_minutes: 15,
   alerts_today: 0,
   seen_today: 32,
+  has_settings: true,
 }
 
-const edithRules = `## #pagamentos
+const vigiaRules = `## #pagamentos
 Avisa quando alguém pedir aprovação ou houver incidente.
 
 ## #pix-auto
 Avisa só quando o relatório disser que tem problema. Ignora "tudo ok". Não repete o mesmo problema.`
 
-const edithRulesFields = {
-  rules: edithRules,
-  rules_hint: "Um título ## #canal por canal vigiado. Escreva em português o que precisa de você.",
+const vigiaRulesFields = {
+  rules: vigiaRules,
+  rules_hint: "Uma regra por linha: o que precisa de você e o que pode esperar.",
   rules_unreadable: false,
 }
 
-export const edithQuiet = { ...edith, alerts: [], ...edithRulesFields }
+export const vigiaQuiet = { ...vigia, alerts: [], ...vigiaRulesFields }
 
-export const edithBusy = {
-  ...edith,
+export const vigiaBusy = {
+  ...vigia,
   alerts_today: 3,
   seen_today: 41,
-  ...edithRulesFields,
+  ...vigiaRulesFields,
   alerts: [
     {
       sent_at: minutesAgo(12),
@@ -965,10 +971,10 @@ export const edithBusy = {
   ],
 }
 
-export const edithWeek = {
-  ...edithBusy,
+export const vigiaWeek = {
+  ...vigiaBusy,
   alerts: [
-    ...edithBusy.alerts,
+    ...vigiaBusy.alerts,
     {
       sent_at: minutesAgo(26 * 60),
       author: "Bot de monitoramento",
@@ -988,5 +994,73 @@ export const edithWeek = {
   ],
 }
 
-export const edithFailing = { ...edithBusy, status: "failing", failing_since: minutesAgo(160) }
-export const edithStopped = { ...edithQuiet, status: "stopped", last_run: minutesAgo(190), seen_today: 12 }
+export const vigiaFailing = { ...vigiaBusy, status: "failing", failing_since: minutesAgo(160) }
+export const vigiaStopped = { ...vigiaQuiet, status: "stopped", last_run: minutesAgo(190), seen_today: 12 }
+
+// A made-up agent's settings form, one field of each type, as an agent would declare it.
+export const vigiaSettings = {
+  unreadable: false,
+  sections: [
+    {
+      key: "quando",
+      title: "Quando roda",
+      help: "Vale para todas as fontes.",
+      fields: [
+        { key: "dias", label: "Dias em que roda", type: "weekdays", help: "Nenhum marcado = todos os dias." },
+        { key: "horario", label: "Horário em que roda", type: "time_window", optional: true },
+        { key: "limite", label: "Avisos por rodada", type: "number", min: 1, max: 20 },
+      ],
+    },
+    {
+      key: "email",
+      title: "E-mail",
+      source: true,
+      fields: [
+        {
+          key: "pastas",
+          label: "Pastas",
+          type: "multi",
+          options: [
+            { value: "entrada", label: "Entrada" },
+            { value: "importantes", label: "Importantes" },
+            { value: "enviados", label: "Enviados" },
+          ],
+        },
+        { key: "resumo", label: "Resumo do dia às 18h", type: "toggle" },
+        {
+          key: "tom",
+          label: "Tom do aviso",
+          type: "choice",
+          options: [
+            { value: "curto", label: "Curto" },
+            { value: "detalhado", label: "Detalhado" },
+          ],
+        },
+        {
+          key: "filtros",
+          label: "Filtros",
+          type: "list",
+          help: "Cada filtro diz de quem e o que precisa de você.",
+          item: [
+            { key: "nome", label: "Nome do filtro", type: "text" },
+            { key: "remetentes", label: "Só destes remetentes", type: "tags", optional: true },
+            { key: "regra", label: "O que avisa", type: "longtext" },
+          ],
+        },
+      ],
+    },
+  ],
+  values: {
+    quando: { dias: ["mon", "tue", "wed", "thu", "fri"], horario: { start: "08:00", end: "19:00" }, limite: 5 },
+    email: {
+      enabled: true,
+      pastas: ["entrada", "importantes"],
+      resumo: false,
+      tom: "curto",
+      filtros: [
+        { nome: "Financeiro", remetentes: ["boletos@banco.exemplo"], regra: "Avisa se vencer hoje." },
+        { nome: "Clientes", remetentes: [], regra: "Avisa quando pedirem retorno." },
+      ],
+    },
+  },
+}

@@ -116,6 +116,8 @@ export type ApiErrorCode =
   | "rules_too_large"
   | "rules_not_supported"
   | "invalid_rules"
+  | "settings_not_supported"
+  | "invalid_settings"
   | "not_supervised"
   | "update_in_progress"
   | "invalid_folder"
@@ -138,6 +140,7 @@ export type Agent = {
   interval_minutes: number
   alerts_today: number
   seen_today: number
+  has_settings: boolean
 }
 export type AgentAlert = {
   sent_at: string
@@ -156,8 +159,29 @@ export type AgentDetail = Agent & {
   rules_unreadable: boolean
 }
 
+// The form an agent declares for its settings: the cockpit draws it by field type and knows nothing else.
+export type SettingsOption = { value: string; label: string }
+export type SettingsField = {
+  key: string
+  label: string
+  type: "text" | "longtext" | "number" | "toggle" | "choice" | "multi" | "tags" | "time_window" | "weekdays" | "list"
+  help?: string
+  optional?: boolean
+  options?: SettingsOption[]
+  item?: SettingsField[]
+  min?: number
+  max?: number
+}
+export type SettingsSection = { key: string; title: string; help?: string; source?: boolean; fields: SettingsField[] }
+export type SettingsValues = Record<string, Record<string, unknown>>
+export type AgentSettings = { sections: SettingsSection[]; values: SettingsValues; unreadable: boolean }
+
 export class ApiError extends Error {
-  constructor(readonly code: ApiErrorCode) {
+  // field: which setting the server refused, as a dotted path ("email.folders.0.name")
+  constructor(
+    readonly code: ApiErrorCode,
+    readonly field?: string,
+  ) {
     super(code)
   }
 }
@@ -175,8 +199,8 @@ async function request<T>(path: string, body?: unknown, method?: "DELETE"): Prom
     throw new ApiError("unreachable")
   }
   if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as { error?: ApiErrorCode }
-    throw new ApiError(payload.error ?? "unreachable")
+    const payload = (await response.json().catch(() => ({}))) as { error?: ApiErrorCode; field?: string }
+    throw new ApiError(payload.error ?? "unreachable", payload.field)
   }
   if (response.status === 204) return null as T
   return (await response.json()) as T
@@ -217,6 +241,9 @@ export const api = {
   usage: () => request<PlanUsage[]>("/usage"),
   agents: () => request<Agent[]>("/agents"),
   agent: (id: string, days: 1 | 7 = 1) => request<AgentDetail>(`/agents/${encodeURIComponent(id)}?days=${days}`),
+  agentSettings: (id: string) => request<AgentSettings>(`/agents/${encodeURIComponent(id)}/settings`),
+  saveSettings: (id: string, values: SettingsValues) =>
+    request<null>(`/agents/${encodeURIComponent(id)}/settings`, { values }),
   saveRules: (id: string, text: string) => request<null>(`/agents/${encodeURIComponent(id)}/rules`, { text }),
   accounts: () => request<Account[]>("/accounts"),
   folders: (path?: string) => request<FolderListing>(path ? `/folders?path=${encodeURIComponent(path)}` : "/folders"),

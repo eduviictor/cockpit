@@ -1,6 +1,9 @@
 class CockpitError(Exception):
     code = "error"
 
+    def body(self) -> dict[str, str]:
+        return {"error": self.code}
+
 
 class SessionNotFoundError(CockpitError):
     code = "session_not_found"
@@ -72,3 +75,18 @@ class RulesNotSupportedError(CockpitError):
 
 class InvalidRulesError(CockpitError):
     code = "invalid_rules"
+
+
+class SettingsNotSupportedError(CockpitError):
+    code = "settings_not_supported"
+
+
+class InvalidSettingsError(CockpitError):
+    code = "invalid_settings"
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field)
+        self.field = field
+
+    def body(self) -> dict[str, str]:
+        return {"error": self.code, "field": self.field}

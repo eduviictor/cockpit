@@ -2,7 +2,8 @@ import { expect, type Page, test } from "@playwright/test"
 
 import {
   actionRun,
-  edithBusy,
+  vigiaBusy,
+  vigiaSettings,
   artifactRun,
   backgroundSessions,
   codeRun,
@@ -65,13 +66,13 @@ test.describe("telas da barra de abas", () => {
 test.describe("agentes", () => {
   test("should render the list and the agent page without errors in both themes", async ({ page }) => {
     const errors = collectErrors(page)
-    await mockApi(page, { agents: [edithBusy], agent: edithBusy })
+    await mockApi(page, { agents: [vigiaBusy], agent: vigiaBusy })
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto("/agentes")
       await expect(page.getByRole("heading", { level: 1, name: "Agentes" })).toBeVisible()
-      await page.goto("/agentes/edith")
-      await expect(page.getByRole("heading", { level: 1, name: "Edith" })).toBeVisible()
+      await page.goto("/agentes/vigia")
+      await expect(page.getByRole("heading", { level: 1, name: "Vigia" })).toBeVisible()
       await expect(page.getByRole("link", { name: /pede revisão do PR do repasse/ })).toHaveAttribute(
         "href",
         /^https:\/\//,
@@ -80,9 +81,34 @@ test.describe("agentes", () => {
     expect(errors).toEqual([])
   })
 
+  test("should draw the declared settings and save what changed", async ({ page }) => {
+    const api = await mockApi(page, { agents: [vigiaBusy], agent: vigiaBusy, settings: vigiaSettings })
+    await page.goto("/agentes/vigia/configuracoes")
+    const save = page.getByRole("button", { name: "Salvar configurações" })
+    await expect(save).toBeDisabled()
+    await page.getByRole("button", { name: "sáb" }).click()
+    await page.getByRole("button", { name: "Enviados" }).click()
+    await page.getByRole("button", { name: "Adicionar", exact: true }).last().click()
+    await save.click()
+    await expect(page.getByText("Configurações salvas")).toBeVisible()
+    const body = api.posts.find((p) => p.url === "/api/agents/vigia/settings")?.body as {
+      values: { quando: { dias: string[] }; email: { pastas: string[]; filtros: unknown[] } }
+    }
+    expect(body.values.quando.dias).toContain("sat")
+    expect(body.values.email.pastas).toEqual(["entrada", "importantes", "enviados"])
+    expect(body.values.email.filtros).toHaveLength(3)
+  })
+
+  test("should hide the settings page for an agent without a form", async ({ page }) => {
+    const plain = { ...vigiaBusy, has_settings: false }
+    await mockApi(page, { agents: [plain], agent: plain })
+    await page.goto("/agentes/vigia")
+    await expect(page.getByRole("link", { name: "Configurações" })).toHaveCount(0)
+  })
+
   test("should save the rules and keep the button off until the text changes", async ({ page }) => {
-    const api = await mockApi(page, { agents: [edithBusy], agent: edithBusy })
-    await page.goto("/agentes/edith/regras")
+    const api = await mockApi(page, { agents: [vigiaBusy], agent: vigiaBusy })
+    await page.goto("/agentes/vigia/regras")
     const save = page.getByRole("button", { name: "Salvar regras" })
     await expect(save).toBeDisabled()
     await page.getByRole("textbox", { name: "Regras" }).fill("## #suporte\nAvisa quando citarem o repasse.")
@@ -90,7 +116,7 @@ test.describe("agentes", () => {
     await expect(page.getByText("Regras salvas")).toBeVisible()
     await expect(save).toBeDisabled()
     expect(api.posts).toContainEqual({
-      url: "/api/agents/edith/rules",
+      url: "/api/agents/vigia/rules",
       body: { text: "## #suporte\nAvisa quando citarem o repasse." },
     })
   })
