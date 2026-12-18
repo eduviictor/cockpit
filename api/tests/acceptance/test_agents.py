@@ -139,7 +139,9 @@ class TestAgentsApi:
 
         body = sut.get("/api/agents/edith").json()
 
-        assert (body["status"], body["failing_since"]) == ("failing", since)
+        # compare instants: a UTC machine serializes the offset as "Z", not "+00:00"
+        assert body["status"] == "failing"
+        assert datetime.fromisoformat(body["failing_since"]) == datetime.fromisoformat(since)
 
     def test_should_report_failing_when_state_file_is_unreadable(
         self, sut: TestClient, ws: Workspace
