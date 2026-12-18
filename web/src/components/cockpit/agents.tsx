@@ -38,10 +38,15 @@ export function AgentStatusTag({ status }: { status: AgentStatus }) {
 
 // The pages of an agent, in the menu under its name on the PC and as tabs on the phone.
 export const agentSections = [
-  { slug: "", label: "Visão geral" },
-  { slug: "avisos", label: "Avisos" },
-  { slug: "regras", label: "Regras" },
+  { slug: "", label: "Visão geral", short: "Geral" },
+  { slug: "avisos", label: "Avisos", short: "Avisos" },
+  { slug: "regras", label: "Regras", short: "Regras" },
+  { slug: "configuracoes", label: "Configurações", short: "Config." },
 ] as const
+
+// Configurações only exists for an agent that declares a settings form.
+export const sectionsOf = (agent: Pick<Agent, "has_settings">) =>
+  agentSections.filter((section) => section.slug !== "configuracoes" || agent.has_settings)
 
 export const agentHref = (id: string, slug: string) => (slug ? `/agentes/${id}/${slug}` : `/agentes/${id}`)
 
@@ -78,7 +83,7 @@ export function AgentsNav({ agents }: { agents: Agent[] }) {
             {open && (
               // a guide line under the agent so its pages read as its children, not as siblings
               <div className="ml-[17px] space-y-0.5 border-l pl-2">
-                {agentSections.map((section) => {
+                {sectionsOf(agent).map((section) => {
                   const href = agentHref(agent.id, section.slug)
                   const active = pathname === href
                   return (

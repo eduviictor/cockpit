@@ -434,6 +434,7 @@ class Agent(BaseModel):
     interval_minutes: int
     alerts_today: int
     seen_today: int
+    has_settings: bool = False
 
 
 class AgentAlert(BaseModel):

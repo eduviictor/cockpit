@@ -15,12 +15,13 @@ import { useNow } from "@/hooks/use-sessions"
 import { type AgentAlert, type AgentDetail, ApiError, api } from "@/lib/api"
 import { formatAgo, formatClock, formatDayClock, formatInteger } from "@/lib/format"
 
-import { agentHref, agentSections, AgentStatusTag, AlertRow } from "./agents"
+import { AgentSettingsForm } from "./agent-settings"
+import { agentHref, AgentStatusTag, AlertRow, sectionsOf } from "./agents"
 
 const MAX_RULES_BYTES = 20 * 1024
 const WARN_RULES_BYTES = 18 * 1024
 
-export type AgentSection = "" | "avisos" | "regras"
+export type AgentSection = "" | "avisos" | "regras" | "configuracoes"
 
 type Load =
   { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; agent: AgentDetail }
@@ -81,10 +82,20 @@ export function AgentPage({ id, section }: { id: string; section: AgentSection }
         </div>
         <p className="text-sm text-muted-foreground">{agent.description}</p>
       </header>
-      <SectionTabs id={agent.id} section={section} />
+      <SectionTabs agent={agent} section={section} />
       <StatusNotice agent={agent} now={now} />
       {section === "" && <Overview agent={agent} now={now} />}
       {section === "avisos" && <Alerts agent={agent} week={week} />}
+      {section === "configuracoes" &&
+        (agent.has_settings ? (
+          <AgentSettingsForm agent={agent} />
+        ) : (
+          <EmptyState
+            icon={BellOffIcon}
+            title="Este agente não tem configurações"
+            description="Ele não declarou um formulário de configurações no descritor."
+          />
+        ))}
       {section === "regras" &&
         (agent.rules === null ? (
           <EmptyState
@@ -109,22 +120,22 @@ export function AgentPage({ id, section }: { id: string; section: AgentSection }
 }
 
 // On the phone the menu is gone, so the agent's pages become tabs at the top.
-function SectionTabs({ id, section }: { id: string; section: AgentSection }) {
+function SectionTabs({ agent, section }: { agent: AgentDetail; section: AgentSection }) {
   return (
     <nav aria-label="Páginas do agente" className="flex rounded-lg bg-muted p-1 md:hidden">
-      {agentSections.map((item) => {
+      {sectionsOf(agent).map((item) => {
         const active = item.slug === section
         return (
           <Link
             key={item.slug}
-            href={agentHref(id, item.slug)}
+            href={agentHref(agent.id, item.slug)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex min-h-11 flex-1 items-center justify-center rounded-md text-sm text-muted-foreground",
               active && "bg-background font-medium text-foreground shadow-xs",
             )}
           >
-            {item.label}
+            {item.short}
           </Link>
         )
       })}

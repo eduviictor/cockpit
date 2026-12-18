@@ -55,3 +55,7 @@ Descartado:
 - O arquivo de regras é a única superfície de escrita fora do próprio cockpit.
   Daí o limite de 20 KB, a validação do `id` e a exigência de caminho absoluto
   ou com `~`.
+- As configurações de cada agente são um esquema de blocos no descritor, e o
+  cockpit monta o formulário genérico a partir dele, sem conhecer os campos;
+  o arquivo de valores é a segunda superfície de escrita, validada contra o
+  esquema e limitada a 64 KB.

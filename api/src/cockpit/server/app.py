@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import datetime
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -22,6 +22,7 @@ from cockpit.app.change_permission_mode import ChangePermissionMode
 from cockpit.app.create_session import CreateSession
 from cockpit.app.delete_session import DeleteSession
 from cockpit.app.get_agent import GetAgent
+from cockpit.app.get_agent_settings import AgentSettings, GetAgentSettings
 from cockpit.app.get_changes import GetChanges
 from cockpit.app.get_conversation import GetConversation
 from cockpit.app.get_plan_usage import GetPlanUsage
@@ -41,6 +42,7 @@ from cockpit.app.restart_session import RestartSession
 from cockpit.app.resume_session import ResumeSession
 from cockpit.app.run_command import RunCommand
 from cockpit.app.save_agent_rules import SaveAgentRules
+from cockpit.app.save_agent_settings import SaveAgentSettings
 from cockpit.app.see_session import SeeSession
 from cockpit.app.send_message import SendMessage
 from cockpit.app.stop_command import StopCommand
@@ -59,6 +61,7 @@ from cockpit.core.errors import (
     NotSupervisedError,
     RulesNotSupportedError,
     SessionNotFoundError,
+    SettingsNotSupportedError,
     SettingUnavailableError,
     StalePermissionError,
     UnknownAccountError,
@@ -96,6 +99,7 @@ _STATUS = {
     ArtifactNotFoundError: 404,
     AgentNotFoundError: 404,
     RulesNotSupportedError: 409,
+    SettingsNotSupportedError: 409,
     InvalidFolderError: 400,
     NotARepoError: 400,
     WorktreeUnavailableError: 409,
@@ -201,6 +205,10 @@ class _Days(IntEnum):
 
 class NewRules(BaseModel):
     text: str
+
+
+class NewSettings(BaseModel):
+    values: dict[str, Any]
 
 
 class Remote(BaseModel):
@@ -309,7 +317,7 @@ def create_app(
 
     @app.exception_handler(CockpitError)
     async def cockpit_error(_request: Request, exc: CockpitError) -> Response:
-        return JSONResponse({"error": exc.code}, status_code=_STATUS.get(type(exc), 400))
+        return JSONResponse(exc.body(), status_code=_STATUS.get(type(exc), 400))
 
     @app.get("/api/version")
     async def version() -> Version | None:
@@ -475,6 +483,14 @@ def create_app(
     @app.post("/api/agents/{agent_id}/rules", status_code=204)
     async def save_agent_rules(agent_id: str, body: NewRules) -> None:
         await asyncio.to_thread(SaveAgentRules(descriptors), agent_id, body.text)
+
+    @app.get("/api/agents/{agent_id}/settings")
+    async def get_agent_settings(agent_id: str) -> AgentSettings:
+        return await asyncio.to_thread(GetAgentSettings(descriptors), agent_id)
+
+    @app.post("/api/agents/{agent_id}/settings", status_code=204)
+    async def save_agent_settings(agent_id: str, body: NewSettings) -> None:
+        await asyncio.to_thread(SaveAgentSettings(descriptors), agent_id, body.values)
 
     @app.get("/api/push/key")
     async def get_push_key() -> PushKey | None:
