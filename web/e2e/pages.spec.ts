@@ -82,7 +82,7 @@ test.describe("agentes", () => {
 
   test("should save the rules and keep the button off until the text changes", async ({ page }) => {
     const api = await mockApi(page, { agents: [edithBusy], agent: edithBusy })
-    await page.goto("/agentes/edith")
+    await page.goto("/agentes/edith/regras")
     const save = page.getByRole("button", { name: "Salvar regras" })
     await expect(save).toBeDisabled()
     await page.getByRole("textbox", { name: "Regras" }).fill("## #suporte\nAvisa quando citarem o repasse.")

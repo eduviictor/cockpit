@@ -12,7 +12,7 @@ import { useAgents } from "@/hooks/use-agents"
 import { useNow, useSessions } from "@/hooks/use-sessions"
 import { type Agent, api } from "@/lib/api"
 
-import { AgentPage } from "./agent-page"
+import { AgentPage, type AgentSection } from "./agent-page"
 import { AgentsList, AgentsSettingsRow } from "./agents"
 import { AppShell } from "./app-shell"
 
@@ -60,7 +60,7 @@ export function AgentsListScreen() {
   return <AgentsList agents={agents} now={now} />
 }
 
-export function AgentScreen() {
+export function AgentScreen({ section }: { section: AgentSection }) {
   const { id } = useParams<{ id: string }>()
   const { state, apply } = useSessions()
   return (
@@ -72,7 +72,7 @@ export function AgentScreen() {
             Ajustes
           </Link>
         </Button>
-        <AgentPage id={id} />
+        <AgentPage id={id} section={section} />
       </div>
     </AppShell>
   )

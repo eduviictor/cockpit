@@ -959,5 +959,28 @@ export const edithBusy = {
   ],
 }
 
+export const edithWeek = {
+  ...edithBusy,
+  alerts: [
+    ...edithBusy.alerts,
+    {
+      sent_at: minutesAgo(26 * 60),
+      author: "Bot de monitoramento",
+      place: "#pix-auto",
+      link: "https://acme.slack.com/archives/C01PIX/p1764940000000100",
+      summary: "relatório do pix automático com cobranças duplicadas",
+      category: "incident",
+    },
+    {
+      sent_at: minutesAgo(3 * 24 * 60 + 40),
+      author: "Carla Dias",
+      place: "#suporte",
+      link: "https://acme.slack.com/archives/C01SUP/p1764770000000100",
+      summary: "pede ajuda com o erro de login do síndico",
+      category: "needs_you",
+    },
+  ],
+}
+
 export const edithFailing = { ...edithBusy, status: "failing", failing_since: minutesAgo(160) }
 export const edithStopped = { ...edithQuiet, status: "stopped", last_run: minutesAgo(190), seen_today: 12 }

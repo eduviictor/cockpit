@@ -114,6 +114,7 @@ export type ApiErrorCode =
   | "session_not_found"
   | "agent_not_found"
   | "rules_too_large"
+  | "rules_not_supported"
   | "not_supervised"
   | "update_in_progress"
   | "invalid_folder"
@@ -145,7 +146,8 @@ export type AgentAlert = {
   summary: string
   category: string
 }
-export type AgentDetail = Agent & { alerts: AgentAlert[]; rules: string }
+// rules: null when the agent declares no rules file, "" when the file does not exist yet.
+export type AgentDetail = Agent & { alerts: AgentAlert[]; rules: string | null }
 
 export class ApiError extends Error {
   constructor(readonly code: ApiErrorCode) {
@@ -207,7 +209,7 @@ export const api = {
     }),
   usage: () => request<PlanUsage[]>("/usage"),
   agents: () => request<Agent[]>("/agents"),
-  agent: (id: string) => request<AgentDetail>(`/agents/${encodeURIComponent(id)}`),
+  agent: (id: string, days: 1 | 7 = 1) => request<AgentDetail>(`/agents/${encodeURIComponent(id)}?days=${days}`),
   saveRules: (id: string, text: string) => request<null>(`/agents/${encodeURIComponent(id)}/rules`, { text }),
   accounts: () => request<Account[]>("/accounts"),
   folders: (path?: string) => request<FolderListing>(path ? `/folders?path=${encodeURIComponent(path)}` : "/folders"),

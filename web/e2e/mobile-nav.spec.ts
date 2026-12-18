@@ -144,10 +144,12 @@ test.describe("PC", () => {
   })
 
   for (const route of ["/sessoes", "/uso", "/ajustes"])
-    test(`should render ${route} inside today's layout`, async ({ page }) => {
+    test(`should render ${route} with the menu and without the sessions column`, async ({ page }) => {
       await mockApi(page)
       await page.goto(route)
-      await expect(page.locator("[data-sidebar=sidebar]")).toBeVisible()
+      await expect(page.getByRole("navigation", { name: "Menu" })).toBeVisible()
+      // the sessions column lives only where the content is sessions: the board and a conversation
+      await expect(page.locator("[data-sidebar=sidebar]")).toBeHidden()
       await expect(page.getByRole("navigation", { name: "Navegação" })).toBeHidden()
     })
 })

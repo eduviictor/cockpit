@@ -1,8 +1,9 @@
 "use client"
 
 import { cn } from "cn"
-import { CircleCheckIcon, SearchXIcon } from "lucide-react"
+import { BellOffIcon, CircleCheckIcon, SearchXIcon } from "lucide-react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
@@ -11,26 +12,30 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useNow } from "@/hooks/use-sessions"
-import { type AgentDetail, ApiError, api } from "@/lib/api"
+import { type AgentAlert, type AgentDetail, ApiError, api } from "@/lib/api"
 import { formatAgo, formatClock, formatInteger } from "@/lib/format"
 
-import { AgentStatusTag, AlertRow } from "./agents"
+import { agentHref, agentSections, AgentStatusTag, AlertRow } from "./agents"
 
 const MAX_RULES_BYTES = 20 * 1024
 const WARN_RULES_BYTES = 18 * 1024
 const RULES_EXAMPLE = "## #pagamentos\nAvise se alguém pedir aprovação ou se houver incidente."
 
+export type AgentSection = "" | "avisos" | "regras"
+
 type Load =
   { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; agent: AgentDetail }
 
-export function AgentPage({ id }: { id: string }) {
+export function AgentPage({ id, section }: { id: string; section: AgentSection }) {
+  const params = useSearchParams()
+  const week = section === "avisos" && params.get("dias") === "7"
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const now = useNow()
 
   useEffect(() => {
     let alive = true
-    api.agent(id).then(
+    api.agent(id, week ? 7 : 1).then(
       (agent) => alive && setLoad({ status: "ready", agent }),
       (error: unknown) =>
         alive &&
@@ -39,7 +44,7 @@ export function AgentPage({ id }: { id: string }) {
     return () => {
       alive = false
     }
-  }, [id, attempt])
+  }, [id, week, attempt])
 
   if (load.status === "loading") return <AgentSkeleton />
   if (load.status === "missing")
@@ -69,7 +74,7 @@ export function AgentPage({ id }: { id: string }) {
 
   const { agent } = load
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <header className="space-y-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-semibold max-md:text-[34px] max-md:leading-tight sm:text-3xl">{agent.name}</h1>
@@ -77,7 +82,51 @@ export function AgentPage({ id }: { id: string }) {
         </div>
         <p className="text-sm text-muted-foreground">{agent.description}</p>
       </header>
+      <SectionTabs id={agent.id} section={section} />
       <StatusNotice agent={agent} now={now} />
+      {section === "" && <Overview agent={agent} now={now} />}
+      {section === "avisos" && <Alerts agent={agent} week={week} />}
+      {section === "regras" &&
+        (agent.rules === null ? (
+          <EmptyState
+            icon={BellOffIcon}
+            title="Este agente não tem regras"
+            description="Ele não declarou um arquivo de regras no descritor."
+          />
+        ) : (
+          <RulesEditor agent={agent} rules={agent.rules} />
+        ))}
+    </div>
+  )
+}
+
+// On the phone the menu is gone, so the agent's pages become tabs at the top.
+function SectionTabs({ id, section }: { id: string; section: AgentSection }) {
+  return (
+    <nav aria-label="Páginas do agente" className="flex rounded-lg bg-muted p-1 md:hidden">
+      {agentSections.map((item) => {
+        const active = item.slug === section
+        return (
+          <Link
+            key={item.slug}
+            href={agentHref(id, item.slug)}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-h-11 flex-1 items-center justify-center rounded-md text-sm text-muted-foreground",
+              active && "bg-background font-medium text-foreground shadow-xs",
+            )}
+          >
+            {item.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+function Overview({ agent, now }: { agent: AgentDetail; now: number }) {
+  return (
+    <>
       <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
         <Metric label="Avisos hoje">
           <span className="font-heading text-4xl tabular-nums sm:text-5xl">{formatInteger(agent.alerts_today)}</span>
@@ -91,35 +140,63 @@ export function AgentPage({ id }: { id: string }) {
           </span>
         </Metric>
       </dl>
-      <div className="grid gap-8 lg:grid-cols-2">
-        <section aria-labelledby="alerts-title" className="min-w-0 space-y-3">
-          <h2 id="alerts-title" className="text-lg font-semibold">
-            Avisos de hoje
-          </h2>
-          {agent.alerts.length > 0 ? (
-            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-              {agent.alerts.map((alert) => (
-                <li key={`${alert.sent_at}-${alert.link}`}>
-                  <AlertRow alert={alert} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="rounded-xl border bg-card">
-              <EmptyState
-                icon={CircleCheckIcon}
-                title="Nada precisou de você hoje."
-                description={
-                  agent.seen_today > 0
-                    ? `${agent.name} viu ${formatInteger(agent.seen_today)} ${agent.seen_today === 1 ? "mensagem" : "mensagens"}.`
-                    : "Nenhuma mensagem vista hoje ainda."
-                }
-              />
-            </div>
-          )}
-        </section>
-        <RulesEditor agent={agent} />
+      <section aria-labelledby="today-title" className="space-y-3">
+        <h2 id="today-title" className="text-lg font-semibold">
+          Avisos de hoje
+        </h2>
+        <AlertList agent={agent} alerts={agent.alerts} withDate={false} />
+      </section>
+    </>
+  )
+}
+
+function Alerts({ agent, week }: { agent: AgentDetail; week: boolean }) {
+  const base = agentHref(agent.id, "avisos")
+  const chip = (label: string, on: boolean, href: string) => (
+    <Link
+      href={href}
+      aria-current={on ? "page" : undefined}
+      className={cn(
+        "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm text-muted-foreground",
+        on && "border-primary bg-primary/10 font-medium text-foreground",
+      )}
+    >
+      {label}
+    </Link>
+  )
+  return (
+    <section aria-label="Avisos" className="space-y-3">
+      <div className="flex gap-2">
+        {chip("Hoje", !week, base)}
+        {chip("7 dias", week, `${base}?dias=7`)}
       </div>
+      <AlertList agent={agent} alerts={agent.alerts} withDate={week} />
+    </section>
+  )
+}
+
+function AlertList({ agent, alerts, withDate }: { agent: AgentDetail; alerts: AgentAlert[]; withDate: boolean }) {
+  if (alerts.length > 0)
+    return (
+      <ul className="max-w-4xl divide-y overflow-hidden rounded-xl border bg-card">
+        {alerts.map((alert) => (
+          <li key={`${alert.sent_at}-${alert.link}`}>
+            <AlertRow alert={alert} withDate={withDate} />
+          </li>
+        ))}
+      </ul>
+    )
+  return (
+    <div className="max-w-4xl rounded-xl border bg-card">
+      <EmptyState
+        icon={CircleCheckIcon}
+        title={withDate ? "Nada precisou de você nos últimos 7 dias." : "Nada precisou de você hoje."}
+        description={
+          agent.seen_today > 0
+            ? `${agent.name} viu ${formatInteger(agent.seen_today)} ${agent.seen_today === 1 ? "mensagem" : "mensagens"} hoje.`
+            : "Nenhuma mensagem vista hoje ainda."
+        }
+      />
     </div>
   )
 }
@@ -134,11 +211,13 @@ function Metric({ label, children }: { label: string; children: React.ReactNode 
 }
 
 function StatusNotice({ agent, now }: { agent: AgentDetail; now: number }) {
-  if (agent.status === "failing" && agent.failing_since)
+  if (agent.status === "failing")
     return (
       <p role="status" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm">
-        {agent.name} está falhando desde {formatClock(agent.failing_since)}. Os avisos podem estar parados; veja o log
-        no computador.
+        {agent.failing_since
+          ? `${agent.name} está falhando desde ${formatClock(agent.failing_since)}.`
+          : `${agent.name} está falhando.`}{" "}
+        Os avisos podem estar parados; veja o log no computador.
       </p>
     )
   if (agent.status === "stopped")
@@ -152,9 +231,9 @@ function StatusNotice({ agent, now }: { agent: AgentDetail; now: number }) {
   return null
 }
 
-function RulesEditor({ agent }: { agent: AgentDetail }) {
-  const [saved, setSaved] = useState(agent.rules)
-  const [text, setText] = useState(agent.rules)
+function RulesEditor({ agent, rules }: { agent: AgentDetail; rules: string }) {
+  const [saved, setSaved] = useState(rules)
+  const [text, setText] = useState(rules)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const bytes = new TextEncoder().encode(text).length
@@ -183,7 +262,7 @@ function RulesEditor({ agent }: { agent: AgentDetail }) {
   }
 
   return (
-    <section aria-labelledby="rules-title" className="min-w-0 space-y-3">
+    <section aria-labelledby="rules-title" className="max-w-3xl space-y-3">
       <div className="space-y-1">
         <h2 id="rules-title" className="text-lg font-semibold">
           <label htmlFor="agent-rules">Regras</label>
@@ -198,7 +277,7 @@ function RulesEditor({ agent }: { agent: AgentDetail }) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         placeholder={RULES_EXAMPLE}
-        className="max-h-[60vh] min-h-64 resize-y text-base md:min-h-72"
+        className="max-h-[60vh] min-h-64 resize-y text-base md:min-h-80"
       />
       <div className="flex flex-wrap items-center justify-end gap-3 max-md:flex-col-reverse max-md:items-stretch">
         <p aria-live="polite" className="text-sm max-md:text-center">
@@ -224,13 +303,10 @@ function RulesEditor({ agent }: { agent: AgentDetail }) {
 
 function AgentSkeleton() {
   return (
-    <div aria-busy className="space-y-8">
+    <div aria-busy className="space-y-6">
       <Skeleton className="h-9 w-48" />
       <Skeleton className="h-28 w-full rounded-xl" />
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Skeleton className="h-48 w-full rounded-xl" />
-        <Skeleton className="h-72 w-full rounded-xl" />
-      </div>
+      <Skeleton className="h-48 w-full max-w-4xl rounded-xl" />
     </div>
   )
 }

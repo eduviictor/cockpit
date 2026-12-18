@@ -5,15 +5,8 @@ import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
-import {
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar"
 import type { Agent, AgentAlert, AgentStatus } from "@/lib/api"
-import { formatAgo, formatClock } from "@/lib/format"
+import { formatAgo, formatClock, formatDateTime } from "@/lib/format"
 
 export const agentStatusLabel: Record<AgentStatus, string> = { ok: "Ok", failing: "Falhando", stopped: "Parado" }
 
@@ -43,43 +36,64 @@ export function AgentStatusTag({ status }: { status: AgentStatus }) {
   )
 }
 
-// The menu group of the Oficina pattern: one row per agent, the dot says how it is doing.
+// The pages of an agent, in the menu under its name on the PC and as tabs on the phone.
+export const agentSections = [
+  { slug: "", label: "Visão geral" },
+  { slug: "avisos", label: "Avisos" },
+  { slug: "regras", label: "Regras" },
+] as const
+
+export const agentHref = (id: string, slug: string) => (slug ? `/agentes/${id}/${slug}` : `/agentes/${id}`)
+
+const navItem = "flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm hover:bg-sidebar-accent"
+const navActive = "bg-sidebar-accent font-medium shadow-[inset_3px_0_0_var(--primary)]"
+
+// The menu group of the Oficina pattern: one row per agent, the dot says how it is doing; the open agent
+// lists its pages under it.
 export function AgentsNav({ agents }: { agents: Agent[] }) {
   const pathname = usePathname()
   if (agents.length === 0) return null
   return (
-    <SidebarGroup className="py-1">
-      <SidebarGroupLabel>Agentes</SidebarGroupLabel>
-      <SidebarMenu>
-        {agents.map((agent) => {
-          const href = `/agentes/${agent.id}`
-          const active = pathname === href
-          return (
-            <SidebarMenuItem key={agent.id}>
-              <SidebarMenuButton
-                asChild
-                isActive={active}
-                className={cn("min-h-11", active && "shadow-[inset_3px_0_0_var(--primary)]")}
-              >
-                <Link href={href} aria-current={active ? "page" : undefined}>
-                  <span className="flex size-4 shrink-0 items-center justify-center">
-                    <AgentDot status={agent.status} />
-                  </span>
-                  <span className="truncate">{agent.name}</span>
-                  <span className="sr-only">, {agentStatusLabel[agent.status]}</span>
-                  {agent.alerts_today > 0 && (
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                      {agent.alerts_today}
-                      <span className="sr-only"> avisos hoje</span>
-                    </span>
-                  )}
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
+    <div role="group" aria-labelledby="agents-nav-label" className="pt-3">
+      <p id="agents-nav-label" className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
+        Agentes
+      </p>
+      {agents.map((agent) => {
+        const open = pathname === `/agentes/${agent.id}` || pathname.startsWith(`/agentes/${agent.id}/`)
+        return (
+          <div key={agent.id}>
+            <Link href={agentHref(agent.id, "")} className={navItem}>
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                <AgentDot status={agent.status} />
+              </span>
+              <span className="truncate">{agent.name}</span>
+              <span className="sr-only">, {agentStatusLabel[agent.status]}</span>
+              {agent.alerts_today > 0 && (
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  {agent.alerts_today}
+                  <span className="sr-only"> avisos hoje</span>
+                </span>
+              )}
+            </Link>
+            {open &&
+              agentSections.map((section) => {
+                const href = agentHref(agent.id, section.slug)
+                const active = pathname === href
+                return (
+                  <Link
+                    key={section.slug}
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(navItem, "pl-9 text-muted-foreground", active && cn(navActive, "text-foreground"))}
+                  >
+                    {section.label}
+                  </Link>
+                )
+              })}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -131,7 +145,7 @@ export const lastRunText = (agent: Agent, now: number) =>
 
 const categoryLabel = (category: string) => (category === "incident" ? "Incidente" : "Pedido")
 
-export function AlertRow({ alert }: { alert: AgentAlert }) {
+export function AlertRow({ alert, withDate = false }: { alert: AgentAlert; withDate?: boolean }) {
   const incident = alert.category === "incident"
   // The link comes from the agent's file: only https leaves the app, anything else is plain text.
   const safe = alert.link.startsWith("https://")
@@ -141,7 +155,7 @@ export function AlertRow({ alert }: { alert: AgentAlert }) {
         <span className="flex items-start gap-3">
           <span className="line-clamp-2 font-medium md:truncate">{alert.summary}</span>
           <span className="ml-auto shrink-0 text-sm text-muted-foreground tabular-nums">
-            {formatClock(alert.sent_at)}
+            {withDate ? formatDateTime(alert.sent_at) : formatClock(alert.sent_at)}
           </span>
         </span>
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
