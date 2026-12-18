@@ -14,9 +14,9 @@ from cockpit.agents.host_transport import alive, kill
 from cockpit.app.discover_sessions import DiscoverSessions
 from cockpit.app.registry import SessionRegistry
 from cockpit.push.web_push import WebPushNotifier, load_or_create_key, public_key
-from cockpit.server.app import Remote, create_app
+from cockpit.server.app import create_app
 from cockpit.server.release import Releases, running_release
-from cockpit.server.tailscale import read_remote
+from cockpit.server.tailscale import TailscaleRemote
 from cockpit.storage.attachments import FolderAttachments
 from cockpit.storage.json_push import JsonPushSubscriptions
 from cockpit.storage.json_store import JsonSessionStore, default_path
@@ -32,9 +32,9 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def remote_from_env() -> Remote | None:
+def remote_from_env() -> TailscaleRemote | None:
     port = os.environ.get("COCKPIT_REMOTE_PORT")
-    return read_remote(int(port)) if port else None
+    return TailscaleRemote(int(port)) if port else None
 
 
 def update_from_env() -> Callable[[], None] | None:

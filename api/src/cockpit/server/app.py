@@ -235,7 +235,7 @@ def create_app(
     registry: SessionRegistry,
     discover: Callable[[], Awaitable[object]] | None = None,
     every: float = DISCOVER_SECONDS,
-    remote: Remote | None = None,
+    remote: Callable[[], Remote | None] | None = None,
     update: Callable[[], None] | None = None,
     releases: Releases | None = None,
     push_key: str | None = None,
@@ -272,7 +272,8 @@ def create_app(
         names = _host_names(request)
         origin = request.headers.get("origin")
         if not (
-            _is_local(names, origin) or _is_owner_via_tailscale(request, names, origin, remote)
+            _is_local(names, origin)
+            or _is_owner_via_tailscale(request, names, origin, remote() if remote else None)
         ):
             return _forbidden()
         is_json = (request.headers.get("content-type") or "").startswith("application/json")

@@ -119,7 +119,7 @@ def _registry() -> SessionRegistry:
 class TestRemoteAccess:
     @pytest.fixture
     def sut(self) -> TestClient:
-        return TestClient(create_app(_registry(), remote=REMOTE), base_url=LOCAL)
+        return TestClient(create_app(_registry(), remote=lambda: REMOTE), base_url=LOCAL)
 
     def test_should_accept_owner_through_tailscale(self, sut: TestClient) -> None:
         assert sut.get("/api/sessions", headers=VIA_TAILSCALE).status_code == 200
@@ -166,6 +166,25 @@ class TestRemoteAccess:
         sut = TestClient(create_app(_registry()), base_url=LOCAL)
 
         assert sut.get("/api/sessions", headers=VIA_TAILSCALE).status_code == 403
+
+    def test_should_accept_owner_once_tailscale_comes_up(self) -> None:
+        answers: list[Remote | None] = [None, REMOTE]
+        sut = TestClient(create_app(_registry(), remote=lambda: answers.pop(0)), base_url=LOCAL)
+
+        statuses = [sut.get("/api/sessions", headers=VIA_TAILSCALE).status_code for _ in range(2)]
+
+        assert statuses == [403, 200]
+
+    def test_should_not_ask_tailscale_for_local_requests(self) -> None:
+        asked: list[str] = []
+
+        def remote() -> Remote | None:
+            asked.append("remote")
+            return REMOTE
+
+        sut = TestClient(create_app(_registry(), remote=remote), base_url=LOCAL)
+
+        assert (sut.get("/api/sessions").status_code, asked) == (200, [])
 
 
 class TestUpdate:

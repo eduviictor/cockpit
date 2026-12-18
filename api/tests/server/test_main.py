@@ -11,6 +11,7 @@ from cockpit.agents.claude_catalog import ClaudeTerminalCatalog
 from cockpit.agents.claude_sdk import ACCOUNTS, CONFIG_DIRS
 from cockpit.push.web_push import WebPushNotifier
 from cockpit.server import main as main_module
+from cockpit.server import tailscale
 from cockpit.server.app import Remote
 from cockpit.server.release import Releases
 from cockpit.storage.attachments import FolderAttachments
@@ -242,9 +243,13 @@ class TestRemoteFromEnv:
             ports.append(port)
             return remote
 
-        monkeypatch.setattr(main_module, "read_remote", fake_read_remote)
+        monkeypatch.setattr(tailscale, "read_remote", fake_read_remote)
+        found = main_module.remote_from_env()
 
-        assert (main_module.remote_from_env(), ports) == (remote, [10000])
+        # Not at startup: on boot Tailscale may not be up yet.
+        assert ports == []
+        assert found is not None
+        assert (found(), ports) == (remote, [10000])
 
 
 class TestUpdateFromEnv:
