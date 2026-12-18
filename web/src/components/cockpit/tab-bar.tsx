@@ -15,7 +15,8 @@ const tabs = [
 export function TabBar({ waiting, onNew }: { waiting: number; onNew: () => void }) {
   const pathname = usePathname()
   const tab = (item: (typeof tabs)[number]) => {
-    const active = pathname === item.href
+    // the agents live under Ajustes on the phone, so their pages keep that tab lit
+    const active = pathname === item.href || (item.href === "/ajustes" && pathname.startsWith("/agentes"))
     return (
       <Link
         key={item.href}

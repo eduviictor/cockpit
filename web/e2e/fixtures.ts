@@ -339,6 +339,8 @@ export async function mockApi(
     changes?: Fixture | "error"
     mcp?: Fixture[] | "error"
     accounts?: string[]
+    agents?: Fixture[] | "error"
+    agent?: Fixture | "error" | "missing"
   } = {},
 ) {
   // A copy: settings posted in one test must not leak into the next.
@@ -354,6 +356,22 @@ export async function mockApi(
     return route.fulfill({ json: { path, parent, folders } })
   })
   await page.route("**/api/usage", (route) => route.fulfill({ json: options.usage ?? [] }))
+  await page.route("**/api/agents**", (route: Route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() === "POST") {
+      api.posts.push({ url: url.pathname, body: request.postDataJSON() })
+      return route.fulfill({ status: 204, body: "" })
+    }
+    if (url.pathname === "/api/agents") {
+      if (options.agents === "error") return route.fulfill({ status: 500, json: {} })
+      return route.fulfill({ json: options.agents ?? [] })
+    }
+    if (options.agent === "error") return route.fulfill({ status: 500, json: {} })
+    if (!options.agent || options.agent === "missing")
+      return route.fulfill({ status: 404, json: { error: "agent_not_found" } })
+    return route.fulfill({ json: options.agent })
+  })
   await page.route("**/api/accounts", (route) => route.fulfill({ json: options.accounts ?? ["work", "personal"] }))
   await page.route("**/api/push/**", (route: Route) => {
     const request = route.request()
@@ -884,3 +902,62 @@ export async function liveStream(page: Page) {
       }),
   }
 }
+
+// Agents are the user's own programs read from ~/.config/agents; these are made up, like every fixture here.
+const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
+
+export const edith = {
+  id: "edith",
+  name: "Edith",
+  description: "Vigia o Slack do trabalho e avisa no Telegram.",
+  status: "ok",
+  last_run: minutesAgo(8),
+  failing_since: null,
+  interval_minutes: 15,
+  alerts_today: 0,
+  seen_today: 32,
+}
+
+const edithRules = `## #pagamentos
+Avisa quando alguém pedir aprovação ou houver incidente.
+
+## #pix-auto
+Avisa só quando o relatório disser que tem problema. Ignora "tudo ok". Não repete o mesmo problema.`
+
+export const edithQuiet = { ...edith, alerts: [], rules: edithRules }
+
+export const edithBusy = {
+  ...edith,
+  alerts_today: 3,
+  seen_today: 41,
+  rules: edithRules,
+  alerts: [
+    {
+      sent_at: minutesAgo(12),
+      author: "Bot de monitoramento",
+      place: "#pix-auto",
+      link: "https://acme.slack.com/archives/C01PIX/p1765029000000100",
+      summary: "relatório do pix automático aponta falha na conciliação de hoje",
+      category: "incident",
+    },
+    {
+      sent_at: minutesAgo(95),
+      author: "Ana Souza",
+      place: "#pagamentos",
+      link: "https://acme.slack.com/archives/C01PAG/p1765023000000100",
+      summary: "pede revisão do PR do repasse até as 17h",
+      category: "needs_you",
+    },
+    {
+      sent_at: minutesAgo(160),
+      author: "Rafael Lima",
+      place: "DM",
+      link: "https://acme.slack.com/archives/D01RAF/p1765019000000100",
+      summary: "pergunta se o deploy da conciliação sai hoje",
+      category: "needs_you",
+    },
+  ],
+}
+
+export const edithFailing = { ...edithBusy, status: "failing", failing_since: minutesAgo(160) }
+export const edithStopped = { ...edithQuiet, status: "stopped", last_run: minutesAgo(190), seen_today: 12 }

@@ -2,6 +2,11 @@ import { type Page, test } from "@playwright/test"
 
 import {
   backgroundSessions,
+  edith,
+  edithBusy,
+  edithFailing,
+  edithQuiet,
+  edithStopped,
   codeRun,
   summaryRun,
   fileRun,
@@ -40,6 +45,20 @@ const autoSessions = sessions.map((s) => (s.id === "evals" ? { ...s, permission_
 // Visual review, not a test: `npm run shots` writes .shots/<name>-<width>-<theme>.png for a person or an
 // agent to look at against the rubric in DESIGN.md. Each capture is one viewport, never the full page.
 const views = [
+  { name: "agentes", route: "/agentes", list: sessions, agents: [edith] },
+  { name: "agente-vazio", route: "/agentes/edith", list: sessions, agents: [edith], agent: edithQuiet },
+  { name: "agente-avisos", route: "/agentes/edith", list: sessions, agents: [edithBusy], agent: edithBusy },
+  {
+    name: "agente-falhando",
+    route: "/agentes/edith",
+    list: sessions,
+    agents: [edithFailing],
+    agent: edithFailing,
+  },
+  { name: "agente-parado", route: "/agentes/edith", list: sessions, agents: [edithStopped], agent: edithStopped },
+  { name: "agente-erro", route: "/agentes/edith", list: sessions, agents: [edith], agent: "error" as const },
+  { name: "agente-inexistente", route: "/agentes/outro", list: sessions, agents: [edith], agent: "missing" as const },
+  { name: "ajustes-agentes", route: "/ajustes", list: sessions, agents: [edithBusy] },
   { name: "painel", route: "/", list: sessions },
   { name: "painel-uso", route: "/", list: sessions, usage },
   { name: "painel-uso-uma-conta", route: "/", list: sessions, usage: usage.slice(0, 2) },
@@ -305,6 +324,8 @@ function shoot(width: number) {
           version: "version" in view ? view.version : undefined,
           usage: "usage" in view ? view.usage : undefined,
           changes: "changes" in view ? view.changes : undefined,
+          agents: "agents" in view ? view.agents : undefined,
+          agent: "agent" in view ? view.agent : undefined,
         })
         await page.setViewportSize({ width, height: 900 })
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" })

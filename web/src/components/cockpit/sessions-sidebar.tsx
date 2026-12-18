@@ -12,9 +12,11 @@ import {
   XIcon,
 } from "lucide-react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useState } from "react"
 
 import { BrandMark } from "@/components/brand-mark"
+import { AgentsNav } from "@/components/cockpit/agents"
 import { NotificationsToggle } from "@/components/cockpit/notifications-toggle"
 import { VersionStatus } from "@/components/cockpit/version-status"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -31,6 +33,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useAgents } from "@/hooks/use-agents"
 import { accountLabel, folderName, matchesSearch, PLAN_TOOL, type Session } from "@/lib/api"
 
 import { shownHandoff, verdict, verdictText } from "./handoff"
@@ -213,6 +216,9 @@ export function SessionsSidebar({
   onNew: () => void
 }) {
   const [query, setQuery] = useState("")
+  const agents = useAgents()
+  const pathname = usePathname()
+  const onBoard = !activeId && pathname === "/"
   const found = query.trim() ? sessions.filter((s) => matchesSearch(s, query)) : null
   const visible = sessions.filter((s) => !s.archived)
   const pinned = visible.filter((s) => s.pinned)
@@ -234,8 +240,8 @@ export function SessionsSidebar({
         <SidebarGroup className="py-1">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={!activeId} className="min-h-11">
-                <Link href="/" aria-current={activeId ? undefined : "page"}>
+              <SidebarMenuButton asChild isActive={onBoard} className="min-h-11">
+                <Link href="/" aria-current={onBoard ? "page" : undefined}>
                   <LayoutDashboardIcon />
                   Painel
                 </Link>
@@ -243,6 +249,7 @@ export function SessionsSidebar({
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
+        <AgentsNav agents={agents} />
         <SidebarGroup className="relative py-1">
           <label htmlFor="sidebar-search" className="sr-only">
             Buscar sessão
